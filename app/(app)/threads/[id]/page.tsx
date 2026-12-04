@@ -5,6 +5,8 @@ import { requireMember } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { EmailBody } from "@/components/EmailBody";
 import { LocalTime } from "@/components/LocalTime";
+import { SendForm } from "@/components/SendForm";
+import { replyAction } from "../../send-actions";
 
 type Params = Promise<{ id: string }>;
 
@@ -84,6 +86,16 @@ async function Thread({ params }: { params: Params }) {
           );
         })}
       </ol>
+
+      {!contact?.opted_out && (
+        <section className="rounded border p-4">
+          <h2 className="mb-2 text-sm font-medium">Reply to {contact?.email}</h2>
+          <SendForm action={replyAction} submitLabel="Send reply">
+            <input type="hidden" name="threadId" value={thread.id} />
+            <textarea name="body" required rows={6} aria-label="Reply" className="rounded border px-3 py-2" />
+          </SendForm>
+        </section>
+      )}
     </>
   );
 }
