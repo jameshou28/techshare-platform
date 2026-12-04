@@ -37,7 +37,7 @@ async function Contact({ params }: { params: Params }) {
     <>
       <header>
         <h1 className="text-xl font-semibold">{c.org_name || c.email}</h1>
-        <p className="text-sm text-zinc-600">{c.email}</p>
+        {c.org_name && <p className="text-sm text-zinc-600">{c.email}</p>}
         {c.opted_out && (
           <p role="alert" className="mt-2 rounded bg-amber-50 p-2 text-sm text-amber-900">
             This contact opted out. Don&apos;t send them outreach.
