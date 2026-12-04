@@ -1,8 +1,17 @@
+import { Suspense } from "react";
 import { requireAdmin } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { inviteMember, setActive, setRole } from "./actions";
 
-export default async function MembersPage() {
+export default function MembersPage() {
+  return (
+    <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+      <Members />
+    </Suspense>
+  );
+}
+
+async function Members() {
   const me = await requireAdmin();
   const supabase = await supabaseServer();
   const { data: members } = await supabase

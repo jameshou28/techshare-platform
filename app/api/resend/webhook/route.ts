@@ -1,9 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { Resend } from "resend";
 import { ingest } from "@/lib/inbound";
+import { resend } from "@/lib/resend";
 import { supabaseAdmin } from "@/lib/supabase/server";
-
-const resend = new Resend(process.env.RESEND_API_KEY);
 
 export async function POST(req: NextRequest) {
   const payload = await req.text();
