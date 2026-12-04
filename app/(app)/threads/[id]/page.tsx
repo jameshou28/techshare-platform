@@ -39,7 +39,7 @@ async function Thread({ params }: { params: Params }) {
   const [{ data: messages }, { data: members }] = await Promise.all([
     supabase
       .from("messages")
-      .select("id, direction, from_addr, to_addrs, created_at, html, text, attachments, members(name, email)")
+      .select("id, direction, from_addr, to_addrs, created_at, html, text, attachments, scan, scan_override_by, members!messages_sent_by_fkey(name, email)")
       .eq("thread_id", id)
       .order("created_at"),
     supabase.from("members").select("id, name, email").eq("active", true).order("name"),
@@ -74,6 +74,11 @@ async function Thread({ params }: { params: Params }) {
                   <span>
                     <strong>{m.direction === "in" ? m.from_addr : "TechShare"}</strong>
                     {m.direction === "out" && sender && <span className="text-zinc-500"> · sent by {sender.name || sender.email}</span>}
+                    {m.scan_override_by && (
+                      <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900">
+                        sent despite safety {(m.scan as { verdict: string } | null)?.verdict === "block" ? "block" : "warning"}
+                      </span>
+                    )}
                     <span className="text-zinc-500"> → {(m.to_addrs as string[]).join(", ")}</span>
                   </span>
                   <span className="text-zinc-500"><LocalTime iso={m.created_at} /></span>
