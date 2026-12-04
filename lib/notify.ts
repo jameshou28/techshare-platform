@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { resend } from "./resend.ts";
 import { notificationText, pickRecipients, snippet, type NotifyMember } from "./notify-rules.ts";
 
-type Row = { email: string; role: "admin" | "member"; active: boolean };
+type Row = NotifyMember & { id: string };
 
 // Emails the people responsible for a thread about a new inbound message.
 // `db` is the service-role client (called from the webhook, where there's no signed-in user).
@@ -10,24 +10,28 @@ export async function notifyNewMessage(
   db: SupabaseClient,
   msg: { threadId: string; from: string; subject: string; text: string | null; html: string | null },
 ): Promise<string[]> {
-  const [{ data: thread }, { data: members }] = await Promise.all([
+  const [{ data: thread }, { data: members }, { data: viewers }] = await Promise.all([
     db
       .from("threads")
-      .select("thread_assignees(members(email, role, active)), contacts(owner:members(email, role, active))")
+      .select("thread_assignees(members(id, email, role, active)), contacts(owner:members(id, email, role, active))")
       .eq("id", msg.threadId)
       .single(),
-    db.from("members").select("email, role, active"),
+    db.from("members").select("id, email, role, active"),
+    db.rpc("thread_viewers", { t: msg.threadId }),
   ]);
   if (!thread) return [];
+  // Restricted labels can hide a thread from some members: never email them about it.
+  const canSee = new Set((viewers ?? []) as string[]);
+  const visible = (m: Row | null | undefined): m is Row => !!m && canSee.has(m.id);
 
   const t = thread as unknown as {
     thread_assignees: { members: Row | null }[];
     contacts: { owner: Row | null } | null;
   };
   const to = pickRecipients({
-    assignees: t.thread_assignees.map((a) => a.members).filter((x): x is NotifyMember => !!x),
-    owner: t.contacts?.owner ?? null,
-    allMembers: (members ?? []) as NotifyMember[],
+    assignees: t.thread_assignees.map((a) => a.members).filter(visible),
+    owner: visible(t.contacts?.owner) ? t.contacts!.owner : null,
+    allMembers: ((members ?? []) as Row[]).filter(visible),
   });
   if (!to.length) return [];
 
