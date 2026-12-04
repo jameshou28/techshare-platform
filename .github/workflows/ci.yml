@@ -1,0 +1,31 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      # Dummy values so `next build` can run; nothing connects to them.
+      NEXT_PUBLIC_SUPABASE_URL: https://ci.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci
+      SUPABASE_SECRET_KEY: ci
+      RESEND_API_KEY: re_ci
+      RESEND_WEBHOOK_SECRET: whsec_Y2k=
+      MAIL_DOMAIN: mail.example.com
+      OUTREACH_FROM: outreach@mail.example.com
+      ORG_MAILING_ADDRESS: CI
+      APP_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
