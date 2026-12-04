@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --experimental-strip-types --test 'lib/**/*.test.ts'"
+    "test": "node --experimental-strip-types --test 'lib/**/*.test.ts' 'supabase/*.test.mjs'"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -19,6 +19,7 @@
     "resend": "^6.41.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
