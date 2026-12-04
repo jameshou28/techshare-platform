@@ -90,4 +90,10 @@ assert.deepEqual((await db.query(`select thread_viewers($1) v`, [board])).rows.m
 await asUser(adminUid, () => db.query(`delete from thread_labels where thread_id=$1 and label_id=$2`, [secret, adminOnly]));
 assert.ok(await sees(volUid, secret), "admin removing the restriction reopens it");
 
+// Inbox snippet: text first, else HTML without tags, <style> or <script>
+const snip = async (text, html) => (await one(`insert into messages (thread_id, direction, from_addr, text, html) values ($1, 'in', 'a@b.c', $2, $3) returning snippet`, [open, text, html])).snippet;
+assert.equal(await snip(null, "<style>p{color:red}</style><p>Hello&nbsp;there,</p>\n<p>Tom &amp; Ana</p><script>x()</script><p>Bye</p>"), "Hello there, Tom & Ana Bye");
+assert.equal(await snip("  Plain\n\n text ", "<p>ignored</p>"), "Plain text");
+assert.equal((await snip("x".repeat(500), null)).length, 200);
+
 test("migrations + RLS + auth hook", () => {}); // assertions above run at import; any failure fails this file
