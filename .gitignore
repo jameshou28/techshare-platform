@@ -44,3 +44,4 @@ next-env.d.ts
 # local browser QA artifacts
 .gstack/
 resend-calls.jsonl
+mock-fixtures/
