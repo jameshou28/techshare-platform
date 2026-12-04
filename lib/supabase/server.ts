@@ -1,9 +1,12 @@
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 
 // Per-request client acting as the signed-in user; RLS applies.
 export async function supabaseServer() {
+  // Supabase reads the clock (token expiry), so stop prerendering here.
+  await connection();
   const cookieStore = await cookies();
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
