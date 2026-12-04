@@ -60,3 +60,14 @@ export async function updateContact(formData: FormData) {
   revalidatePath("/contacts");
   revalidatePath("/threads/[id]", "page"); // thread pages show the contact's stage
 }
+
+// RLS decides: members can only add/remove unrestricted labels, admins any.
+export async function toggleThreadLabel(formData: FormData) {
+  await requireMember();
+  const thread_id = String(formData.get("threadId"));
+  const label_id = String(formData.get("labelId"));
+  const db = await supabaseServer();
+  if (formData.get("on") === "true") await db.from("thread_labels").insert({ thread_id, label_id });
+  else await db.from("thread_labels").delete().eq("thread_id", thread_id).eq("label_id", label_id);
+  revalidatePath(`/threads/${thread_id}`);
+}

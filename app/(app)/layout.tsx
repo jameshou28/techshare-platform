@@ -15,6 +15,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <Link href="/inbox">Inbox</Link>
         <Link href="/contacts">Contacts</Link>
         {me.role === "admin" && <Link href="/admin/members">Members</Link>}
+        {me.role === "admin" && <Link href="/admin/labels">Labels</Link>}
         <span className="ml-auto text-zinc-500">{me.email}</span>
         <form action={signOut}>
           <button className="underline">Sign out</button>
