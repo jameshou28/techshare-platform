@@ -3,7 +3,13 @@
 import { startTransition, useActionState, useEffect, useRef } from "react";
 import type { ScanResult } from "@/lib/scan-rules";
 
-export type FormState = { error?: string; sent?: boolean; scan?: ScanResult; needs?: "confirm" | "admin" };
+export type FormState = {
+  error?: string;
+  sent?: boolean;
+  scan?: ScanResult;
+  needs?: "confirm" | "admin";
+  confirmToken?: string; // ties "send anyway" to the exact text that was scanned
+};
 
 // Shared by reply and compose.
 // - Submits manually so a failed or flagged send keeps the draft (React clears <form action> forms after every action).
@@ -53,7 +59,9 @@ export function SendForm({
             </ul>
           )}
           {state.needs === "confirm" && (
-            <label className="flex items-center gap-2">
+            // key: a new scan result starts unticked, so an old tick can't carry over to edited text
+            <label key={state.confirmToken} className="flex items-center gap-2">
+              <input type="hidden" name="confirmToken" value={state.confirmToken ?? ""} />
               <input type="checkbox" name="confirm" />
               {blocked ? "Override the block as an admin and send" : "I've checked this. Send anyway"}
             </label>

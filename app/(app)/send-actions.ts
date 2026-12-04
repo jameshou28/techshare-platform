@@ -15,9 +15,9 @@ export async function replyAction(_prev: FormState, formData: FormData): Promise
     await supabaseServer(),
     me,
     { kind: "reply", threadId, body: String(formData.get("body") ?? "") },
-    { confirmed: formData.get("confirm") === "on" },
+    { confirmToken: formData.get("confirm") === "on" ? String(formData.get("confirmToken") ?? "") : undefined },
   );
-  if (!res.ok) return { error: res.error, scan: res.scan, needs: res.needs };
+  if (!res.ok) return { error: res.error, scan: res.scan, needs: res.needs, confirmToken: res.confirmToken };
   revalidatePath(`/threads/${threadId}`);
   return { sent: true };
 }
@@ -36,8 +36,8 @@ export async function composeAction(_prev: FormState, formData: FormData): Promi
       subject: String(formData.get("subject") ?? ""),
       body: String(formData.get("body") ?? ""),
     },
-    { confirmed: formData.get("confirm") === "on" },
+    { confirmToken: formData.get("confirm") === "on" ? String(formData.get("confirmToken") ?? "") : undefined },
   );
-  if (!res.ok) return { error: res.error, scan: res.scan, needs: res.needs };
+  if (!res.ok) return { error: res.error, scan: res.scan, needs: res.needs, confirmToken: res.confirmToken };
   redirect(`/threads/${res.threadId}`);
 }

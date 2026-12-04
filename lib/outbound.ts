@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { resend } from "./resend.ts";
 import { normalizeNewlines, replySubject, textToHtml, threadingHeaders, withFooter } from "./compose.ts";
@@ -10,16 +11,20 @@ export type SendInput =
 
 export type SendResult =
   | { ok: true; threadId: string }
-  | { ok: false; error: string; scan?: ScanResult; needs?: "confirm" | "admin" };
+  | { ok: false; error: string; scan?: ScanResult; needs?: "confirm" | "admin"; confirmToken?: string };
+
+// "Send anyway" only counts for the exact text that was scanned and shown; any edit needs a new confirmation.
+const contentToken = (subject: string, body: string) =>
+  createHash("sha256").update(`${subject}\n${body}`).digest("hex").slice(0, 32);
 
 // Sends one email as the signed-in member and records it. `db` is the member's own
 // client, so RLS applies to every write. Nothing is saved unless Resend accepted the email.
-// Every send is scanned first (lib/scan.ts); `confirmed` is the sender's "send anyway".
+// Every send is scanned first (lib/scan.ts); `confirmToken` is the sender's "send anyway" for the text they saw.
 export async function sendOutbound(
   db: SupabaseClient,
   me: { id: string; role: "admin" | "member" },
   input: SendInput,
-  opts: { confirmed: boolean } = { confirmed: false },
+  opts: { confirmToken?: string } = {},
 ): Promise<SendResult> {
   const memberId = me.id;
   const body = normalizeNewlines(input.body).trim();
@@ -58,7 +63,8 @@ export async function sendOutbound(
   if (contact.opted_out) return { ok: false, error: `${contact.email} opted out. Don't email them.` };
 
   const scan = await scanOutgoing({ subject, body, to: contact.email });
-  const decision = decide(scan.verdict, { confirmed: opts.confirmed, isAdmin: me.role === "admin" });
+  const token = contentToken(subject, body);
+  const decision = decide(scan.verdict, { confirmed: opts.confirmToken === token, isAdmin: me.role === "admin" });
   if (!decision.send) {
     const error =
       decision.needs === "admin"
@@ -66,7 +72,7 @@ export async function sendOutbound(
         : scan.verdict === "block"
           ? "Blocked by the safety scan. As an admin you can override it."
           : "The safety scan flagged this email. Check it before sending.";
-    return { ok: false, error, scan, needs: decision.needs };
+    return { ok: false, error, scan, needs: decision.needs, confirmToken: token };
   }
 
   const domain = process.env.MAIL_DOMAIN!;
