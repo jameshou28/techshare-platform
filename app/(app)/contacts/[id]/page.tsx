@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { requireMember } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { LocalTime } from "@/components/LocalTime";
+import { StatusChip } from "@/components/LabelChip";
 import { updateContact } from "../../manage-actions";
 
 const STAGES = ["new", "contacted", "replied", "meeting", "partner", "declined"] as const;
@@ -12,8 +13,8 @@ type Params = Promise<{ id: string }>;
 export default function ContactPage({ params }: { params: Params }) {
   return (
     <div className="flex max-w-3xl flex-col gap-4">
-      <Link href="/contacts" className="text-sm underline">← Contacts</Link>
-      <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+      <Link href="/contacts" className="text-sm font-semibold text-sage-dark hover:underline">← Contacts</Link>
+      <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
         <Contact params={params} />
       </Suspense>
     </div>
@@ -32,57 +33,57 @@ async function Contact({ params }: { params: Params }) {
   ]);
   if (!c) notFound();
 
-  const field = "rounded border px-3 py-2";
+  const field = "field";
   return (
     <>
       <header>
-        <h1 className="text-xl font-semibold">{c.org_name || c.email}</h1>
-        {c.org_name && <p className="text-sm text-zinc-600">{c.email}</p>}
+        <h1 className="page-title">{c.org_name || c.email}</h1>
+        {c.org_name && <p className="text-sm text-muted">{c.email}</p>}
         {c.opted_out && (
-          <p role="alert" className="mt-2 rounded bg-amber-50 p-2 text-sm text-amber-900">
+          <p role="alert" className="mt-2 border border-amber-700 bg-amber-50 p-3 text-sm text-amber-900">
             This contact opted out. Don&apos;t send them outreach.
           </p>
         )}
       </header>
 
       {/* key: remount with fresh defaults after save */}
-      <form key={`${c.stage}:${c.owner_id}:${c.org_name}:${c.notes}`} action={updateContact} className="grid gap-3 rounded border p-4 text-sm sm:grid-cols-2">
+      <form key={`${c.stage}:${c.owner_id}:${c.org_name}:${c.notes}`} action={updateContact} className="card grid gap-4 p-6 text-sm sm:grid-cols-2">
         <input type="hidden" name="contactId" value={c.id} />
-        <label className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1 font-semibold">
           Organization
           <input name="orgName" defaultValue={c.org_name ?? ""} className={field} />
         </label>
-        <label className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1 font-semibold">
           Stage
           <select name="stage" defaultValue={c.stage} className={field}>
-            {STAGES.map((s) => <option key={s} value={s}>{s}</option>)}
+            {STAGES.map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
           </select>
         </label>
-        <label className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1 font-semibold">
           Owner
           <select name="ownerId" defaultValue={c.owner_id ?? ""} className={field}>
             <option value="">Nobody</option>
             {(members ?? []).map((m) => <option key={m.id} value={m.id}>{m.name || m.email}</option>)}
           </select>
         </label>
-        <label className="flex flex-col gap-1 sm:col-span-2">
+        <label className="flex flex-col gap-1 font-semibold sm:col-span-2">
           Notes
           <textarea name="notes" defaultValue={c.notes ?? ""} rows={4} className={field} />
         </label>
-        <button className="justify-self-start rounded bg-black px-3 py-1.5 text-white">Save</button>
+        <button className="justify-self-start btn btn-primary">Save</button>
       </form>
 
       <section className="flex flex-col gap-2">
-        <h2 className="font-medium">Threads</h2>
+        <h2 className="font-display text-xl font-bold">Threads</h2>
         {(threads ?? []).length === 0 ? (
-          <p className="text-sm text-zinc-500">No threads yet.</p>
+          <p className="text-sm text-muted">No threads yet.</p>
         ) : (
-          <ul className="divide-y rounded border text-sm">
+          <ul className="card divide-y divide-ink/15 text-sm">
             {(threads ?? []).map((t) => (
               <li key={t.id}>
-                <Link href={`/threads/${t.id}`} className="flex justify-between gap-4 px-4 py-2 hover:bg-zinc-50">
+                <Link href={`/threads/${t.id}`} className="flex items-center justify-between gap-4 px-4 py-3 hover:bg-sage-light/30">
                   <span className="truncate">{t.subject || "(no subject)"}</span>
-                  <span className="shrink-0 text-zinc-500">{t.status} · <LocalTime iso={t.last_message_at} /></span>
+                  <span className="flex shrink-0 items-center gap-2 text-muted"><LocalTime iso={t.last_message_at} /><StatusChip status={t.status} /></span>
                 </Link>
               </li>
             ))}

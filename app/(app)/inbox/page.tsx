@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { requireMember } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { LocalTime } from "@/components/LocalTime";
-import { LabelChip, type Label } from "@/components/LabelChip";
+import { LabelChip, StatusChip, type Label } from "@/components/LabelChip";
 
 type Search = Promise<{ view?: string; status?: string; label?: string }>;
 const VIEWS = ["mine", "unassigned", "all"] as const;
@@ -11,12 +11,12 @@ const STATUSES = ["open", "waiting", "done", "any"] as const;
 
 export default function InboxPage({ searchParams }: { searchParams: Search }) {
   return (
-    <div className="flex max-w-5xl flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Inbox</h1>
-        <Link href="/compose" className="rounded bg-black px-3 py-1.5 text-sm text-white">New email</Link>
+    <div className="flex flex-col gap-6">
+      <div>
+        <p className="eyebrow">Shared outreach</p>
+        <h1 className="page-title">Inbox</h1>
       </div>
-      <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+      <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
         <ThreadList searchParams={searchParams} />
       </Suspense>
     </div>
@@ -55,20 +55,19 @@ async function ThreadList({ searchParams }: { searchParams: Search }) {
 
   const href = (p: { view?: string; status?: string; label?: string }) =>
     `/inbox?${new URLSearchParams({ view, status, label, ...p })}`;
-  const pill = (active: boolean) =>
-    `rounded px-2 py-1 ${active ? "bg-black text-white" : "hover:bg-zinc-100"}`;
+  const pill = (active: boolean) => `tab ${active ? "tab-on" : ""}`;
 
   return (
     <>
-      <div className="flex flex-wrap gap-4 text-sm">
-        <div className="flex gap-1">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:gap-x-0 sm:divide-x sm:divide-ink/20 border-y border-ink/20 py-2">
+        <div className="flex gap-1 sm:px-4 sm:first:pl-0">
           {VIEWS.map((v) => <Link key={v} href={href({ view: v })} className={pill(v === view)}>{v[0].toUpperCase() + v.slice(1)}</Link>)}
         </div>
-        <div className="flex gap-1">
+        <div className="flex gap-1 sm:px-4 sm:first:pl-0">
           {STATUSES.map((s) => <Link key={s} href={href({ status: s })} className={pill(s === status)}>{s[0].toUpperCase() + s.slice(1)}</Link>)}
         </div>
         {(labels ?? []).length > 0 && (
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1 sm:px-4">
             <Link href={href({ label: "" })} className={pill(!label)}>Any label</Link>
             {(labels ?? []).map((l) => (
               <Link key={l.id} href={href({ label: l.id })} className={pill(l.id === label)}>{l.name}</Link>
@@ -78,21 +77,24 @@ async function ThreadList({ searchParams }: { searchParams: Search }) {
       </div>
 
       {rows.length === 0 ? (
-        <p className="py-8 text-center text-sm text-zinc-500">No threads here.</p>
+        <div className="card py-14 text-center">
+          <p className="font-display text-xl font-bold">Nothing here.</p>
+          <p className="mt-1 text-sm text-muted">Try another filter, or start a conversation with New email.</p>
+        </div>
       ) : (
-        <ul className="divide-y rounded border">
+        <ul className="card divide-y divide-ink/15">
           {rows.map((t) => (
             <li key={t.id}>
-              <Link href={`/threads/${t.id}`} className="grid grid-cols-[1fr_auto] gap-x-4 px-4 py-3 hover:bg-zinc-50">
-                <span className="truncate font-medium">{t.contacts?.org_name || t.contacts?.email}</span>
-                <span className="text-xs text-zinc-500"><LocalTime iso={t.last_message_at} /></span>
-                <span className="flex min-w-0 items-center gap-1 text-sm text-zinc-700">
+              <Link href={`/threads/${t.id}`} className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 px-5 py-4 hover:bg-sage-light/30">
+                <span className="truncate font-bold">{t.contacts?.org_name || t.contacts?.email}</span>
+                <span className="text-xs text-muted"><LocalTime iso={t.last_message_at} /></span>
+                <span className="flex min-w-0 items-center gap-1.5 text-sm text-ink-2">
                   <span className="truncate">{t.subject || "(no subject)"}</span>
                   {t.thread_labels.map((l) => l.labels && <LabelChip key={l.labels.id} label={l.labels} />)}
                 </span>
-                <span className="text-xs text-zinc-500">
-                  {t.status}
-                  {t.thread_assignees.length > 0 && ` · ${t.thread_assignees.map((a) => a.members?.name || a.members?.email).join(", ")}`}
+                <span className="flex items-center justify-end gap-2 text-xs text-muted">
+                  {t.thread_assignees.length > 0 && <span className="hidden sm:inline">{`${t.thread_assignees.map((a) => a.members?.name || a.members?.email).join(", ")}`}</span>}
+                  <StatusChip status={t.status} />
                 </span>
               </Link>
             </li>

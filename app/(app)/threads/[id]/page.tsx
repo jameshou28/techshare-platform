@@ -5,6 +5,7 @@ import { requireMember } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { EmailBody } from "@/components/EmailBody";
 import { LocalTime } from "@/components/LocalTime";
+import { StatusChip } from "@/components/LabelChip";
 import { SendForm } from "@/components/SendForm";
 import { replyAction } from "../../send-actions";
 import { ThreadControls } from "./ThreadControls";
@@ -13,9 +14,9 @@ type Params = Promise<{ id: string }>;
 
 export default function ThreadPage({ params }: { params: Params }) {
   return (
-    <div className="flex max-w-6xl flex-col gap-4">
-      <Link href="/inbox" className="text-sm underline">← Inbox</Link>
-      <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+    <div className="flex flex-col gap-4">
+      <Link href="/inbox" className="text-sm font-semibold text-sage-dark hover:underline">← Inbox</Link>
+      <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
         <Thread params={params} />
       </Suspense>
     </div>
@@ -58,12 +59,13 @@ async function Thread({ params }: { params: Params }) {
     <div className="grid gap-6 md:grid-cols-[1fr_16rem]">
       <div className="flex min-w-0 flex-col gap-4">
         <header className="flex flex-col gap-1">
-          <h1 className="text-xl font-semibold">{thread.subject || "(no subject)"}</h1>
-          <p className="text-sm text-zinc-600">
-            {contact?.org_name ? `${contact.org_name} · ` : ""}{contact?.email} · {contact?.stage} · thread {thread.status}
+          <h1 className="page-title text-3xl">{thread.subject || "(no subject)"}</h1>
+          <p className="text-sm text-muted">
+            <StatusChip status={thread.status} />{" "}
+            {contact?.org_name ? `${contact.org_name} · ` : ""}{contact?.email} · <span className="capitalize">{contact?.stage}</span>
           </p>
           {contact?.opted_out && (
-            <p role="alert" className="rounded bg-amber-50 p-2 text-sm text-amber-900">
+            <p role="alert" className="border border-amber-700 bg-amber-50 p-3 text-sm text-amber-900">
               This contact opted out. Don&apos;t send them outreach.
             </p>
           )}
@@ -73,26 +75,26 @@ async function Thread({ params }: { params: Params }) {
           {(messages ?? []).map((m) => {
             const sender = m.members as unknown as { name: string | null; email: string } | null;
             return (
-              <li key={m.id} className={`rounded border p-4 ${m.direction === "out" ? "bg-zinc-50" : ""}`}>
+              <li key={m.id} className={`card p-5 ${m.direction === "out" ? "border-l-4 border-l-sage" : ""}`}>
                 <div className="mb-3 flex flex-wrap justify-between gap-2 text-sm">
                   <span>
                     <strong>{m.direction === "in" ? m.from_addr : "TechShare"}</strong>
-                    {m.direction === "out" && sender && <span className="text-zinc-500"> · sent by {sender.name || sender.email}</span>}
+                    {m.direction === "out" && sender && <span className="text-muted"> · sent by {sender.name || sender.email}</span>}
                     {m.scan_override_by && (
-                      <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900">
+                      <span className="ml-2 rounded-full bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900">
                         sent despite safety {(m.scan as { verdict: string } | null)?.verdict === "block" ? "block" : "warning"}
                       </span>
                     )}
-                    <span className="text-zinc-500"> → {(m.to_addrs as string[]).join(", ")}</span>
+                    <span className="text-muted"> → {(m.to_addrs as string[]).join(", ")}</span>
                   </span>
-                  <span className="text-zinc-500"><LocalTime iso={m.created_at} /></span>
+                  <span className="text-muted"><LocalTime iso={m.created_at} /></span>
                 </div>
                 <EmailBody html={m.html} text={m.text} />
                 {(m.attachments as Attachment[]).length > 0 && (
                   <ul className="mt-3 flex flex-wrap gap-2 text-sm">
                     {(m.attachments as Attachment[]).map((a) => (
                       <li key={a.id}>
-                        <a href={`/api/attachments/${m.id}/${a.id}`} className="rounded border px-2 py-1 underline">
+                        <a href={`/api/attachments/${m.id}/${a.id}`} className="btn btn-secondary py-1 text-xs">
                           {a.filename || "attachment"} ({Math.ceil(a.size / 1024)} KB)
                         </a>
                       </li>
@@ -105,11 +107,11 @@ async function Thread({ params }: { params: Params }) {
         </ol>
 
         {!contact?.opted_out && (
-          <section className="rounded border p-4">
-            <h2 className="mb-2 text-sm font-medium">Reply to {contact?.email}</h2>
+          <section className="card p-5">
+            <h2 className="mb-3 font-display text-lg font-bold">Reply to {contact?.email}</h2>
             <SendForm action={replyAction} submitLabel="Send reply">
               <input type="hidden" name="threadId" value={thread.id} />
-              <textarea name="body" required rows={6} aria-label="Reply" className="rounded border px-3 py-2" />
+              <textarea name="body" required rows={6} aria-label="Reply" className="field" />
             </SendForm>
           </section>
         )}

@@ -1,26 +1,53 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* TechShare brand (techshareproject.org): sage green, ink, off-white; Bricolage Grotesque + Public Sans. */
+@theme {
+  --color-ink: #20262e;
+  --color-ink-2: #3a4149;
+  --color-muted: #4b5563;
+  --color-subtle: #9aa1ab;
+  --color-line: #c7ccd3;
+  --color-paper: #f4f4f2;
+  --color-sage: #8fb57a;
+  --color-sage-light: #c0d5a6;
+  --color-sage-dark: #55793f;
+  --font-sans: var(--font-public-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  @apply bg-paper font-sans text-ink;
+}
+
+/* Square ink-bordered boxes, pill buttons, uppercase tracked labels: the site's building blocks. */
+@utility card {
+  @apply border border-ink bg-white;
+}
+@utility page-title {
+  @apply font-display text-4xl font-bold tracking-tight;
+}
+@utility eyebrow {
+  @apply text-xs font-bold tracking-[0.12em] text-sage-dark uppercase;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-1 rounded-full border-2 border-ink px-4 py-1.5 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply bg-ink text-white hover:bg-ink-2;
+}
+@utility btn-secondary {
+  @apply bg-white text-ink hover:bg-sage-light;
+}
+@utility field {
+  @apply border border-ink/40 bg-white px-3 py-2 text-sm focus:border-sage-dark focus:outline-2 focus:outline-sage-light;
+}
+@utility tab {
+  @apply rounded-full px-3 py-1 text-sm font-semibold text-ink-2 hover:bg-white;
+}
+@utility tab-on {
+  @apply bg-sage-light text-ink hover:bg-sage-light;
+}
+
+input[type="checkbox"] {
+  accent-color: var(--color-sage-dark);
 }

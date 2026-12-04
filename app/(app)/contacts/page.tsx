@@ -9,9 +9,12 @@ type Search = Promise<{ stage?: string }>;
 
 export default function ContactsPage({ searchParams }: { searchParams: Search }) {
   return (
-    <div className="flex max-w-5xl flex-col gap-4">
-      <h1 className="text-xl font-semibold">Contacts</h1>
-      <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+    <div className="flex flex-col gap-6">
+      <div>
+        <p className="eyebrow">Outreach pipeline</p>
+        <h1 className="page-title">Contacts</h1>
+      </div>
+      <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
         <ContactTable searchParams={searchParams} />
       </Suspense>
     </div>
@@ -40,12 +43,12 @@ async function ContactTable({ searchParams }: { searchParams: Search }) {
 
   return (
     <>
-      <nav className="flex flex-wrap gap-1 text-sm" aria-label="Filter by stage">
+      <nav className="flex flex-wrap gap-1 border-y border-ink/20 py-2" aria-label="Filter by stage">
         {STAGES.map((s) => (
           <Link
             key={s}
             href={s === "all" ? "/contacts" : `/contacts?stage=${s}`}
-            className={`rounded px-2 py-1 ${s === stage ? "bg-black text-white" : "hover:bg-zinc-100"}`}
+            className={`tab capitalize ${s === stage ? "tab-on" : ""}`}
           >
             {s}
           </Link>
@@ -53,23 +56,23 @@ async function ContactTable({ searchParams }: { searchParams: Search }) {
       </nav>
 
       {rows.length === 0 ? (
-        <p className="py-8 text-center text-sm text-zinc-500">No contacts here.</p>
+        <p className="card py-14 text-center text-sm text-muted">No contacts here.</p>
       ) : (
-        <table className="w-full text-left text-sm">
-          <thead className="border-b text-zinc-500">
+        <table className="card w-full text-left text-sm [&_td]:px-4 [&_th]:px-4">
+          <thead className="border-b border-ink text-xs tracking-wider text-muted uppercase">
             <tr><th className="py-2">Organization / email</th><th>Stage</th><th>Owner</th><th>Threads</th><th>Updated</th></tr>
           </thead>
           <tbody>
             {rows.map((c) => (
-              <tr key={c.id} className="border-b">
+              <tr key={c.id} className="border-b border-ink/15">
                 <td className="py-2">
-                  <Link href={`/contacts/${c.id}`} className="underline">{c.org_name || c.email}</Link>
-                  {c.org_name && <div className="text-xs text-zinc-500">{c.email}</div>}
+                  <Link href={`/contacts/${c.id}`} className="font-bold hover:underline">{c.org_name || c.email}</Link>
+                  {c.org_name && <div className="text-xs text-muted">{c.email}</div>}
                 </td>
-                <td>{c.stage}{c.opted_out && <span className="ml-1 text-xs text-amber-700">(opted out)</span>}</td>
+                <td className="capitalize">{c.stage}{c.opted_out && <span className="ml-1 text-xs font-semibold text-amber-800 normal-case">(opted out)</span>}</td>
                 <td>{c.owner ? c.owner.name || c.owner.email : "—"}</td>
                 <td>{c.threads[0]?.count ?? 0}</td>
-                <td className="text-zinc-500"><LocalTime iso={c.updated_at} /></td>
+                <td className="text-muted"><LocalTime iso={c.updated_at} /></td>
               </tr>
             ))}
           </tbody>

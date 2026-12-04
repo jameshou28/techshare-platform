@@ -17,12 +17,12 @@ async function Banner({ searchParams }: { searchParams: Params }) {
   return (
     <>
       {error && (
-        <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-800">
+        <p role="alert" className="border border-red-800 bg-red-50 p-3 text-sm text-red-900">
           {ERRORS[error] ?? "Something went wrong. Try again."}
         </p>
       )}
       {sent && (
-        <p role="status" className="rounded bg-green-50 p-3 text-sm text-green-800">
+        <p role="status" className="border border-sage-dark bg-sage-light/50 p-3 text-sm text-ink">
           If that email has been invited, a sign-in link is on its way.
         </p>
       )}
@@ -32,25 +32,47 @@ async function Banner({ searchParams }: { searchParams: Params }) {
 
 export default function LoginPage({ searchParams }: { searchParams: Params }) {
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 p-6">
-      <h1 className="text-2xl font-semibold">TechShare Outreach</h1>
-      <Suspense>
-        <Banner searchParams={searchParams} />
-      </Suspense>
+    <main className="grid min-h-screen bg-paper md:grid-cols-[1.2fr_1fr]">
+      <section className="flex flex-col justify-between gap-12 border-b border-ink bg-sage p-8 md:border-r md:border-b-0 md:p-14">
+        <div className="flex items-center gap-2 font-display text-lg font-bold">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icon.svg" alt="" width={28} height={28} />
+          The TechShare Project
+        </div>
+        <h1 className="font-display text-5xl leading-[1.05] font-extrabold tracking-tight text-ink/75 md:text-7xl">
+          Outreach,{" "}
+          <span className="bg-sage-light px-2 text-ink">together.</span>
+        </h1>
+        <p className="max-w-md text-ink-2">
+          The shared inbox for TechShare&apos;s outreach team. Invite only: ask a TechShare admin if you need access.
+        </p>
+      </section>
 
-      <form action={signInWithGoogle}>
-        <button className="w-full rounded border px-4 py-2 font-medium hover:bg-zinc-50">
-          Sign in with Google
-        </button>
-      </form>
+      <section className="flex items-center justify-center p-6">
+        <div className="card flex w-full max-w-sm flex-col gap-5 p-8">
+          <div>
+            <p className="eyebrow">Outreach inbox</p>
+            <h2 className="font-display text-3xl font-bold tracking-tight">Sign in</h2>
+          </div>
+          <Suspense>
+            <Banner searchParams={searchParams} />
+          </Suspense>
 
-      <div className="text-center text-xs text-zinc-500">or get a link by email</div>
+          <form action={signInWithGoogle}>
+            <button className="btn btn-primary w-full py-2.5">Sign in with Google</button>
+          </form>
 
-      <form action={signInWithEmail} className="flex flex-col gap-2">
-        <label htmlFor="email" className="text-sm">Email</label>
-        <input id="email" name="email" type="email" required autoComplete="email" className="rounded border px-3 py-2" />
-        <button className="rounded bg-black px-4 py-2 font-medium text-white">Email me a link</button>
-      </form>
+          <div className="flex items-center gap-3 text-xs text-muted">
+            <span className="h-px flex-1 bg-line" />or get a link by email<span className="h-px flex-1 bg-line" />
+          </div>
+
+          <form action={signInWithEmail} className="flex flex-col gap-2">
+            <label htmlFor="email" className="text-sm font-semibold">Email</label>
+            <input id="email" name="email" type="email" required autoComplete="email" className="field" />
+            <button className="btn btn-secondary py-2">Email me a link</button>
+          </form>
+        </div>
+      </section>
     </main>
   );
 }
