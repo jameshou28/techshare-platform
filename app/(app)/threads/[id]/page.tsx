@@ -26,29 +26,33 @@ type Attachment = { id: string; filename: string | null; size: number };
 
 async function Thread({ params }: { params: Params }) {
   const { id } = await params;
-  await requireMember();
+  const me = await requireMember();
   const supabase = await supabaseServer();
 
   const { data: thread } = await supabase
     .from("threads")
-    .select("id, subject, status, contacts(id, email, org_name, stage, opted_out, owner_id), thread_assignees(member_id)")
+    .select("id, subject, status, contacts(id, email, org_name, stage, opted_out, owner_id), thread_assignees(member_id), thread_labels(label_id)")
     .eq("id", id)
     .maybeSingle();
   if (!thread) notFound();
 
-  const [{ data: messages }, { data: members }] = await Promise.all([
+  const [{ data: messages }, { data: members }, { data: labels }, { data: viewers }] = await Promise.all([
     supabase
       .from("messages")
       .select("id, direction, from_addr, to_addrs, created_at, html, text, attachments, scan, scan_override_by, members!messages_sent_by_fkey(name, email)")
       .eq("thread_id", id)
       .order("created_at"),
     supabase.from("members").select("id, name, email").eq("active", true).order("name"),
+    supabase.from("labels").select("id, name, color, restricted").order("name"),
+    supabase.rpc("thread_viewers", { t: id }),
   ]);
 
   const contact = thread.contacts as unknown as {
     id: string; email: string; org_name: string | null; stage: string; opted_out: boolean; owner_id: string | null;
   } | null;
   const assigned = (thread.thread_assignees as { member_id: string }[]).map((a) => a.member_id);
+  const onThread = (thread.thread_labels as { label_id: string }[]).map((l) => l.label_id);
+  const canSee = new Set((viewers ?? []) as string[]);
 
   return (
     <div className="grid gap-6 md:grid-cols-[1fr_16rem]">
@@ -111,7 +115,17 @@ async function Thread({ params }: { params: Params }) {
         )}
       </div>
       {contact && (
-        <ThreadControls threadId={thread.id} status={thread.status} assigned={assigned} members={members ?? []} contact={contact} />
+        <ThreadControls
+          threadId={thread.id}
+          status={thread.status}
+          assigned={assigned}
+          members={members ?? []}
+          assignable={(members ?? []).filter((m) => canSee.has(m.id))}
+          contact={contact}
+          labels={labels ?? []}
+          onThread={onThread}
+          isAdmin={me.role === "admin"}
+        />
       )}
     </div>
   );
