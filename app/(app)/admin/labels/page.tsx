@@ -23,7 +23,10 @@ async function Labels() {
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">
-      <h1 className="page-title">Labels</h1>
+      <div>
+        <p className="eyebrow">Admin</p>
+        <h1 className="page-title">Labels</h1>
+      </div>
       <p className="text-sm text-muted">
         Anyone can tag threads with normal labels. A <strong>restricted</strong> label hides its threads from every
         member not ticked below (admins always see everything). Restricted with nobody ticked = admins only.

@@ -11,7 +11,7 @@ export type Label = { id: string; name: string; color: string; restricted: boole
 
 export function LabelChip({ label }: { label: Label }) {
   return (
-    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${TONES[label.color] ?? TONES.gray}`}>
+    <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap ${TONES[label.color] ?? TONES.gray}`}>
       {label.restricted && <span aria-label="restricted">🔒 </span>}
       {label.name}
     </span>

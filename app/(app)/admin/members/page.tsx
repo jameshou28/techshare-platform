@@ -21,7 +21,10 @@ async function Members() {
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">
-      <h1 className="page-title">Members</h1>
+      <div>
+        <p className="eyebrow">Admin</p>
+        <h1 className="page-title">Members</h1>
+      </div>
 
       <form action={inviteMember} className="card flex flex-wrap items-end gap-3 p-4">
         <label className="flex flex-col gap-1 text-sm font-semibold">
@@ -55,7 +58,7 @@ async function Members() {
               <td className="py-2">{m.email}</td>
               <td>{m.name}</td>
               <td>
-                {m.id === me.id ? m.role : (
+                {m.id === me.id ? <span className="capitalize">{m.role}</span> : (
                   <form action={setRole}>
                     <input type="hidden" name="id" value={m.id} />
                     <input type="hidden" name="role" value={m.role === "admin" ? "member" : "admin"} />

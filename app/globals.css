@@ -47,3 +47,7 @@ body {
 @utility tab-on {
   @apply bg-sage-light text-ink hover:bg-sage-light;
 }
+
+input[type="checkbox"] {
+  accent-color: var(--color-sage-dark);
+}

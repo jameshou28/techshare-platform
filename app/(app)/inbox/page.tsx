@@ -59,15 +59,15 @@ async function ThreadList({ searchParams }: { searchParams: Search }) {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-y-2 divide-x divide-ink/20 border-y border-ink/20 py-2">
-        <div className="flex gap-1 px-4 first:pl-0">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:gap-x-0 sm:divide-x sm:divide-ink/20 border-y border-ink/20 py-2">
+        <div className="flex gap-1 sm:px-4 sm:first:pl-0">
           {VIEWS.map((v) => <Link key={v} href={href({ view: v })} className={pill(v === view)}>{v[0].toUpperCase() + v.slice(1)}</Link>)}
         </div>
-        <div className="flex gap-1 px-4 first:pl-0">
+        <div className="flex gap-1 sm:px-4 sm:first:pl-0">
           {STATUSES.map((s) => <Link key={s} href={href({ status: s })} className={pill(s === status)}>{s[0].toUpperCase() + s.slice(1)}</Link>)}
         </div>
         {(labels ?? []).length > 0 && (
-          <div className="flex flex-wrap items-center gap-1 px-4">
+          <div className="flex flex-wrap items-center gap-1 sm:px-4">
             <Link href={href({ label: "" })} className={pill(!label)}>Any label</Link>
             {(labels ?? []).map((l) => (
               <Link key={l.id} href={href({ label: l.id })} className={pill(l.id === label)}>{l.name}</Link>
@@ -93,7 +93,7 @@ async function ThreadList({ searchParams }: { searchParams: Search }) {
                   {t.thread_labels.map((l) => l.labels && <LabelChip key={l.labels.id} label={l.labels} />)}
                 </span>
                 <span className="flex items-center justify-end gap-2 text-xs text-muted">
-                  {t.thread_assignees.length > 0 && `${t.thread_assignees.map((a) => a.members?.name || a.members?.email).join(", ")}`}
+                  {t.thread_assignees.length > 0 && <span className="hidden sm:inline">{`${t.thread_assignees.map((a) => a.members?.name || a.members?.email).join(", ")}`}</span>}
                   <StatusChip status={t.status} />
                 </span>
               </Link>

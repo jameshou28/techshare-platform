@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { requireMember } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { LocalTime } from "@/components/LocalTime";
+import { StatusChip } from "@/components/LabelChip";
 import { updateContact } from "../../manage-actions";
 
 const STAGES = ["new", "contacted", "replied", "meeting", "partner", "declined"] as const;
@@ -55,7 +56,7 @@ async function Contact({ params }: { params: Params }) {
         <label className="flex flex-col gap-1 font-semibold">
           Stage
           <select name="stage" defaultValue={c.stage} className={field}>
-            {STAGES.map((s) => <option key={s} value={s}>{s}</option>)}
+            {STAGES.map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
           </select>
         </label>
         <label className="flex flex-col gap-1 font-semibold">
@@ -80,9 +81,9 @@ async function Contact({ params }: { params: Params }) {
           <ul className="card divide-y divide-ink/15 text-sm">
             {(threads ?? []).map((t) => (
               <li key={t.id}>
-                <Link href={`/threads/${t.id}`} className="flex justify-between gap-4 px-4 py-2 hover:bg-sage-light/30">
+                <Link href={`/threads/${t.id}`} className="flex items-center justify-between gap-4 px-4 py-3 hover:bg-sage-light/30">
                   <span className="truncate">{t.subject || "(no subject)"}</span>
-                  <span className="shrink-0 text-muted">{t.status} · <LocalTime iso={t.last_message_at} /></span>
+                  <span className="flex shrink-0 items-center gap-2 text-muted"><LocalTime iso={t.last_message_at} /><StatusChip status={t.status} /></span>
                 </Link>
               </li>
             ))}

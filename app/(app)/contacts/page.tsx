@@ -9,8 +9,11 @@ type Search = Promise<{ stage?: string }>;
 
 export default function ContactsPage({ searchParams }: { searchParams: Search }) {
   return (
-    <div className="flex max-w-5xl flex-col gap-4">
-      <h1 className="page-title">Contacts</h1>
+    <div className="flex flex-col gap-6">
+      <div>
+        <p className="eyebrow">Outreach pipeline</p>
+        <h1 className="page-title">Contacts</h1>
+      </div>
       <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
         <ContactTable searchParams={searchParams} />
       </Suspense>
@@ -66,7 +69,7 @@ async function ContactTable({ searchParams }: { searchParams: Search }) {
                   <Link href={`/contacts/${c.id}`} className="font-bold hover:underline">{c.org_name || c.email}</Link>
                   {c.org_name && <div className="text-xs text-muted">{c.email}</div>}
                 </td>
-                <td>{c.stage}{c.opted_out && <span className="ml-1 text-xs text-amber-700">(opted out)</span>}</td>
+                <td className="capitalize">{c.stage}{c.opted_out && <span className="ml-1 text-xs font-semibold text-amber-800 normal-case">(opted out)</span>}</td>
                 <td>{c.owner ? c.owner.name || c.owner.email : "—"}</td>
                 <td>{c.threads[0]?.count ?? 0}</td>
                 <td className="text-muted"><LocalTime iso={c.updated_at} /></td>

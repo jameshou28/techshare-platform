@@ -89,7 +89,7 @@ export function ThreadControls(props: {
         <label className="flex flex-col gap-1">
           <span className="eyebrow">Contact stage</span>
           <select name="stage" defaultValue={contact.stage} className="field py-1.5">
-            {STAGES.map((s) => <option key={s} value={s}>{s}</option>)}
+            {STAGES.map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
           </select>
         </label>
         <label className="flex flex-col gap-1">
