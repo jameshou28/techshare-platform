@@ -5,7 +5,7 @@ import { inviteMember, setActive, setRole } from "./actions";
 
 export default function MembersPage() {
   return (
-    <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+    <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
       <Members />
     </Suspense>
   );
@@ -21,37 +21,37 @@ async function Members() {
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">
-      <h1 className="text-xl font-semibold">Members</h1>
+      <h1 className="page-title">Members</h1>
 
-      <form action={inviteMember} className="flex flex-wrap items-end gap-2">
-        <label className="flex flex-col text-sm">
+      <form action={inviteMember} className="card flex flex-wrap items-end gap-3 p-4">
+        <label className="flex flex-col gap-1 text-sm font-semibold">
           Email
-          <input name="email" type="email" required className="rounded border px-2 py-1" />
+          <input name="email" type="email" required className="field py-1.5" />
         </label>
-        <label className="flex flex-col text-sm">
+        <label className="flex flex-col gap-1 text-sm font-semibold">
           Name
-          <input name="name" className="rounded border px-2 py-1" />
+          <input name="name" className="field py-1.5" />
         </label>
-        <label className="flex flex-col text-sm">
+        <label className="flex flex-col gap-1 text-sm font-semibold">
           Role
-          <select name="role" className="rounded border px-2 py-1">
+          <select name="role" className="field py-1.5">
             <option value="member">Member</option>
             <option value="admin">Admin</option>
           </select>
         </label>
-        <button className="rounded bg-black px-3 py-1.5 text-sm text-white">Invite</button>
+        <button className="btn btn-primary">Invite</button>
       </form>
-      <p className="text-xs text-zinc-500">
+      <p className="text-xs text-muted">
         Invited people sign in with Google or an email link using this exact address.
       </p>
 
-      <table className="w-full text-left text-sm">
-        <thead className="border-b text-zinc-500">
+      <table className="card w-full text-left text-sm [&_td]:px-4 [&_th]:px-4">
+        <thead className="border-b border-ink text-xs tracking-wider text-muted uppercase">
           <tr><th className="py-2">Email</th><th>Name</th><th>Role</th><th>Status</th><th /></tr>
         </thead>
         <tbody>
           {members?.map((m) => (
-            <tr key={m.id} className="border-b">
+            <tr key={m.id} className="border-b border-ink/15">
               <td className="py-2">{m.email}</td>
               <td>{m.name}</td>
               <td>
@@ -59,7 +59,7 @@ async function Members() {
                   <form action={setRole}>
                     <input type="hidden" name="id" value={m.id} />
                     <input type="hidden" name="role" value={m.role === "admin" ? "member" : "admin"} />
-                    <button className="underline">{m.role}</button>
+                    <button className="btn btn-secondary px-3 py-0.5 text-xs capitalize" title="Click to switch role">{m.role}</button>
                   </form>
                 )}
               </td>
@@ -69,7 +69,7 @@ async function Members() {
                   <form action={setActive}>
                     <input type="hidden" name="id" value={m.id} />
                     <input type="hidden" name="active" value={String(!m.active)} />
-                    <button className="underline">{m.active ? "Remove" : "Restore"}</button>
+                    <button className={`font-semibold hover:underline ${m.active ? "text-red-700" : "text-sage-dark"}`}>{m.active ? "Remove" : "Restore"}</button>
                   </form>
                 )}
               </td>

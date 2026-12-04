@@ -20,7 +20,7 @@ export function EmailBody({ html, text }: { html: string | null; text: string | 
       sandbox="allow-popups allow-popups-to-escape-sandbox"
       srcDoc={doc}
       referrerPolicy="no-referrer"
-      className="h-96 w-full resize-y overflow-auto rounded border"
+      className="h-96 w-full resize-y overflow-auto border border-ink/15 bg-white"
     />
   );
 }

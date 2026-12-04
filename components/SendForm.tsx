@@ -46,13 +46,13 @@ export function SendForm({
       {children}
 
       {state.error && (
-        <div role="alert" className={`flex flex-col gap-2 rounded p-3 text-sm ${blocked ? "bg-red-50 text-red-900" : "bg-amber-50 text-amber-900"}`}>
-          <p className="font-medium">{state.error}</p>
+        <div role="alert" className={`flex flex-col gap-2 border p-3 text-sm ${blocked ? "border-red-800 bg-red-50 text-red-900" : "border-amber-700 bg-amber-50 text-amber-900"}`}>
+          <p className="font-bold">{state.error}</p>
           {state.scan && state.scan.findings.length > 0 && (
             <ul className="list-disc pl-5">
               {state.scan.findings.map((f, i) => (
                 <li key={i}>
-                  <span className="font-medium">{f.category}</span>
+                  <span className="font-semibold">{f.category}</span>
                   {f.excerpt && <> (<code>{f.excerpt}</code>)</>}: {f.reason}
                 </li>
               ))}
@@ -68,9 +68,9 @@ export function SendForm({
           )}
         </div>
       )}
-      {state.sent && <p role="status" className="text-sm text-green-700">Sent.</p>}
+      {state.sent && <p role="status" className="text-sm font-semibold text-sage-dark">Sent.</p>}
 
-      <button disabled={pending} className="self-start rounded bg-black px-4 py-2 text-sm text-white disabled:opacity-50">
+      <button disabled={pending} className="self-start btn btn-primary">
         {pending ? "Checking and sending…" : submitLabel}
       </button>
     </form>

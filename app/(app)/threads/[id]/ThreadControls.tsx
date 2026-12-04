@@ -23,10 +23,10 @@ export function ThreadControls(props: {
   const label = (m: Member) => m.name || m.email;
 
   return (
-    <aside className="flex flex-col gap-4 rounded border p-4 text-sm">
+    <aside className="card flex h-fit flex-col gap-5 p-5 text-sm md:sticky md:top-6">
       <form action={setThreadStatus} className="flex flex-col gap-1">
         <input type="hidden" name="threadId" value={threadId} />
-        <span className="font-medium">Status</span>
+        <span className="eyebrow">Status</span>
         <div className="flex gap-1">
           {STATUSES.map((s) => (
             <button
@@ -34,7 +34,7 @@ export function ThreadControls(props: {
               name="status"
               value={s}
               aria-pressed={s === status}
-              className={`rounded px-2 py-1 ${s === status ? "bg-black text-white" : "border hover:bg-zinc-50"}`}
+              className={`tab border capitalize ${s === status ? "tab-on border-ink" : "border-ink/20"}`}
             >
               {s}
             </button>
@@ -43,7 +43,7 @@ export function ThreadControls(props: {
       </form>
 
       <div className="flex flex-col gap-1">
-        <span className="font-medium">Labels</span>
+        <span className="eyebrow">Labels</span>
         <div className="flex flex-wrap gap-1">
           {labels.map((l) => {
             const on = onThread.includes(l.id);
@@ -65,7 +65,7 @@ export function ThreadControls(props: {
               </form>
             );
           })}
-          {labels.length === 0 && <span className="text-zinc-500">No labels yet.</span>}
+          {labels.length === 0 && <span className="text-muted">No labels yet.</span>}
         </div>
       </div>
 
@@ -73,7 +73,7 @@ export function ThreadControls(props: {
       <form key={assigned.join()} action={setAssignees} className="flex flex-col gap-1">
         <input type="hidden" name="threadId" value={threadId} />
         <fieldset className="flex flex-col gap-1">
-          <legend className="font-medium">Assigned to</legend>
+          <legend className="eyebrow mb-1">Assigned to</legend>
           {assignable.map((m) => (
             <label key={m.id} className="flex items-center gap-2">
               <input type="checkbox" name="memberId" value={m.id} defaultChecked={assigned.includes(m.id)} />
@@ -81,26 +81,26 @@ export function ThreadControls(props: {
             </label>
           ))}
         </fieldset>
-        <button className="self-start rounded border px-2 py-1 hover:bg-zinc-50">Save assignees</button>
+        <button className="self-start btn btn-secondary">Save assignees</button>
       </form>
 
       <form key={`${contact.stage}:${contact.owner_id}`} action={updateContact} className="flex flex-col gap-2">
         <input type="hidden" name="contactId" value={contact.id} />
         <label className="flex flex-col gap-1">
-          <span className="font-medium">Contact stage</span>
-          <select name="stage" defaultValue={contact.stage} className="rounded border px-2 py-1">
+          <span className="eyebrow">Contact stage</span>
+          <select name="stage" defaultValue={contact.stage} className="field py-1.5">
             {STAGES.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </label>
         <label className="flex flex-col gap-1">
-          <span className="font-medium">Contact owner</span>
-          <select name="ownerId" defaultValue={contact.owner_id ?? ""} className="rounded border px-2 py-1">
+          <span className="eyebrow">Contact owner</span>
+          <select name="ownerId" defaultValue={contact.owner_id ?? ""} className="field py-1.5">
             <option value="">Nobody</option>
             {members.map((m) => <option key={m.id} value={m.id}>{label(m)}</option>)}
           </select>
         </label>
-        <button className="self-start rounded border px-2 py-1 hover:bg-zinc-50">Save contact</button>
-        <Link href={`/contacts/${contact.id}`} className="underline">Contact details</Link>
+        <button className="self-start btn btn-secondary">Save contact</button>
+        <Link href={`/contacts/${contact.id}`} className="font-semibold text-sage-dark hover:underline">Contact details →</Link>
       </form>
     </aside>
   );
