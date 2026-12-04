@@ -45,3 +45,4 @@ next-env.d.ts
 .gstack/
 resend-calls.jsonl
 mock-fixtures/
+gemini-calls.jsonl
