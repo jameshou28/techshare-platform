@@ -1,16 +1,27 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { resend } from "./resend.ts";
 import { normalizeNewlines, replySubject, textToHtml, threadingHeaders, withFooter } from "./compose.ts";
+import { scanOutgoing } from "./scan.ts";
+import { decide, type ScanResult } from "./scan-rules.ts";
 
 export type SendInput =
   | { kind: "reply"; threadId: string; body: string }
   | { kind: "new"; to: string; orgName: string | null; subject: string; body: string };
 
-export type SendResult = { ok: true; threadId: string } | { ok: false; error: string };
+export type SendResult =
+  | { ok: true; threadId: string }
+  | { ok: false; error: string; scan?: ScanResult; needs?: "confirm" | "admin" };
 
 // Sends one email as the signed-in member and records it. `db` is the member's own
 // client, so RLS applies to every write. Nothing is saved unless Resend accepted the email.
-export async function sendOutbound(db: SupabaseClient, memberId: string, input: SendInput): Promise<SendResult> {
+// Every send is scanned first (lib/scan.ts); `confirmed` is the sender's "send anyway".
+export async function sendOutbound(
+  db: SupabaseClient,
+  me: { id: string; role: "admin" | "member" },
+  input: SendInput,
+  opts: { confirmed: boolean } = { confirmed: false },
+): Promise<SendResult> {
+  const memberId = me.id;
   const body = normalizeNewlines(input.body).trim();
   if (!body) return { ok: false, error: "Write a message first." };
 
@@ -45,6 +56,18 @@ export async function sendOutbound(db: SupabaseClient, memberId: string, input: 
   }
 
   if (contact.opted_out) return { ok: false, error: `${contact.email} opted out. Don't email them.` };
+
+  const scan = await scanOutgoing({ subject, body, to: contact.email });
+  const decision = decide(scan.verdict, { confirmed: opts.confirmed, isAdmin: me.role === "admin" });
+  if (!decision.send) {
+    const error =
+      decision.needs === "admin"
+        ? "Blocked by the safety scan. Only an admin can send this."
+        : scan.verdict === "block"
+          ? "Blocked by the safety scan. As an admin you can override it."
+          : "The safety scan flagged this email. Check it before sending.";
+    return { ok: false, error, scan, needs: decision.needs };
+  }
 
   const domain = process.env.MAIL_DOMAIN!;
   const ownId = `<${crypto.randomUUID()}@${domain}>`;
@@ -93,6 +116,8 @@ export async function sendOutbound(db: SupabaseClient, memberId: string, input: 
     html: null, // ours is plain text; the view shows `text`
     text,
     sent_by: memberId,
+    scan,
+    scan_override_by: decision.override ? memberId : null,
   });
   if (msgErr) return { ok: false, error: "Email sent, but saving it failed. Check the Resend log." };
 
