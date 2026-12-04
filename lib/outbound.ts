@@ -14,7 +14,8 @@ export async function sendOutbound(db: SupabaseClient, memberId: string, input: 
   const body = normalizeNewlines(input.body).trim();
   if (!body) return { ok: false, error: "Write a message first." };
 
-  let contact: { id: string; email: string; stage: string; opted_out: boolean };
+  // id is null for a brand-new contact; the row is only created once Resend accepts the email.
+  let contact: { id: string | null; email: string; stage: string; opted_out: boolean };
   let threadId: string | null = null;
   let subject: string;
   let priorIds: string[] = [];
@@ -39,10 +40,8 @@ export async function sendOutbound(db: SupabaseClient, memberId: string, input: 
     subject = input.subject.trim();
     if (!subject) return { ok: false, error: "Add a subject." };
     const email = input.to.trim().toLowerCase();
-    await db.from("contacts").upsert({ email, org_name: input.orgName }, { onConflict: "email", ignoreDuplicates: true });
-    const { data, error } = await db.from("contacts").select("id, email, stage, opted_out").eq("email", email).single();
-    if (error || !data) return { ok: false, error: "Couldn't save the contact." };
-    contact = data;
+    const { data } = await db.from("contacts").select("id, email, stage, opted_out").eq("email", email).maybeSingle();
+    contact = data ?? { id: null, email, stage: "new", opted_out: false };
   }
 
   if (contact.opted_out) return { ok: false, error: `${contact.email} opted out. Don't email them.` };
@@ -63,6 +62,15 @@ export async function sendOutbound(db: SupabaseClient, memberId: string, input: 
 
   // From here the email is out; record it even if one step fails, and surface what failed.
   const now = new Date().toISOString();
+  if (!contact.id && input.kind === "new") {
+    const { data, error } = await db
+      .from("contacts")
+      .upsert({ email: contact.email, org_name: input.orgName }, { onConflict: "email" })
+      .select("id")
+      .single();
+    if (error || !data) return { ok: false, error: "Email sent, but saving the contact failed. Check the Resend log." };
+    contact.id = data.id as string;
+  }
   if (!threadId) {
     const { data, error } = await db
       .from("threads")
