@@ -34,8 +34,10 @@ async function ThreadList({ searchParams }: { searchParams: Search }) {
 
   let q = supabase
     .from("threads")
-    .select("id, subject, status, last_message_at, contacts(email, org_name), thread_assignees(members(id, name, email)), thread_labels(labels(id, name, color, restricted))")
+    .select("id, subject, status, last_message_at, contacts(email, org_name), thread_assignees(members(id, name, email)), thread_labels(labels(id, name, color, restricted)), messages(count), last:messages(snippet)")
     .order("last_message_at", { ascending: false })
+    .order("created_at", { referencedTable: "last", ascending: false })
+    .limit(1, { referencedTable: "last" })
     .limit(200);
   if (status !== "any") q = q.eq("status", status);
   const { data } = await q;
@@ -45,6 +47,8 @@ async function ThreadList({ searchParams }: { searchParams: Search }) {
     contacts: { email: string; org_name: string | null } | null;
     thread_assignees: { members: { id: string; name: string | null; email: string } | null }[];
     thread_labels: { labels: Label | null }[];
+    messages: { count: number }[];
+    last: { snippet: string | null }[];
   };
   // ponytail: assignee filter runs in JS over the latest 200 threads; move it into SQL if the inbox outgrows that.
   const rows = ((data ?? []) as unknown as Row[]).filter((t) => {
@@ -83,22 +87,39 @@ async function ThreadList({ searchParams }: { searchParams: Search }) {
         </div>
       ) : (
         <ul className="card divide-y divide-ink/15">
-          {rows.map((t) => (
-            <li key={t.id}>
-              <Link href={`/threads/${t.id}`} className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 px-5 py-4 hover:bg-sage-light/30">
-                <span className="truncate font-bold">{t.contacts?.org_name || t.contacts?.email}</span>
-                <span className="text-xs text-muted"><LocalTime iso={t.last_message_at} /></span>
-                <span className="flex min-w-0 items-center gap-1.5 text-sm text-ink-2">
-                  <span className="truncate">{t.subject || "(no subject)"}</span>
-                  {t.thread_labels.map((l) => l.labels && <LabelChip key={l.labels.id} label={l.labels} />)}
-                </span>
-                <span className="flex items-center justify-end gap-2 text-xs text-muted">
-                  {t.thread_assignees.length > 0 && <span className="hidden sm:inline">{`${t.thread_assignees.map((a) => a.members?.name || a.members?.email).join(", ")}`}</span>}
-                  <StatusChip status={t.status} />
-                </span>
-              </Link>
-            </li>
-          ))}
+          {rows.map((t) => {
+            const count = t.messages[0]?.count ?? 0;
+            const snippet = t.last[0]?.snippet;
+            const who = t.thread_assignees.map((a) => a.members?.name || a.members?.email).join(", ");
+            return (
+              <li key={t.id}>
+                {/* One line on desktop (sender · subject - snippet · labels · status · time), stacked on phones */}
+                <Link
+                  href={`/threads/${t.id}`}
+                  className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-0.5 px-5 py-3 text-sm hover:bg-sage-light/30 sm:grid-cols-[13rem_1fr_auto_auto]"
+                >
+                  <span className="col-start-1 row-start-1 truncate font-bold">
+                    {t.contacts?.org_name || t.contacts?.email}
+                    {count > 1 && <span className="ml-1.5 font-normal text-muted">{count}</span>}
+                  </span>
+                  <span className="col-start-1 row-start-2 flex min-w-0 items-center gap-1.5 sm:col-start-2 sm:row-start-1">
+                    <span className="truncate">
+                      <span className="font-semibold">{t.subject || "(no subject)"}</span>
+                      {snippet && <span className="text-muted">{" - "}{snippet}</span>}
+                    </span>
+                    {t.thread_labels.map((l) => l.labels && <LabelChip key={l.labels.id} label={l.labels} />)}
+                  </span>
+                  <span className="col-start-2 row-start-2 flex items-center justify-end gap-2 sm:col-start-3 sm:row-start-1">
+                    {who && <span className="hidden max-w-40 truncate text-xs text-muted lg:inline" title={`Assigned to ${who}`}>{who}</span>}
+                    <StatusChip status={t.status} />
+                  </span>
+                  <span className="col-start-2 row-start-1 text-right text-xs font-bold whitespace-nowrap sm:col-start-4 sm:min-w-16">
+                    <LocalTime iso={t.last_message_at} short />
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
     </>
