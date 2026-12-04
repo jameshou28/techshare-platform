@@ -9,11 +9,15 @@ test("reply subject gets one Re:", () => {
 
 test("footer carries mailing address and opt-out line", () => {
   const out = withFooter("Hi there\n\n", "1 Main St");
-  assert.match(out, /^Hi there\n\n--\nTechShare Project\n1 Main St\nReply STOP/);
+  assert.match(out, /^Hi there\n\n--\n1 Main St\nReply STOP/);
 });
 
 test("compose text becomes escaped HTML", () => {
   assert.equal(textToHtml("Hi <b>you</b>\nline 2\n\nNext"), "<p>Hi &lt;b&gt;you&lt;/b&gt;<br>line 2</p>\n<p>Next</p>");
+});
+
+test("textarea CRLF still splits paragraphs", () => {
+  assert.equal(textToHtml("a\r\n\r\nb\r\nc"), "<p>a</p>\n<p>b<br>c</p>");
 });
 
 test("threading headers", () => {

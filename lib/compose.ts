@@ -6,9 +6,13 @@ export function replySubject(subject: string): string {
 }
 
 // Every outbound email carries the org's mailing address and an opt-out line (CAN-SPAM).
+// ORG_MAILING_ADDRESS includes the org name, e.g. "TechShare Project, 123 Main St, City, ST 00000".
 export function footer(mailingAddress: string): string {
-  return `--\nTechShare Project\n${mailingAddress}\nReply STOP to stop receiving emails from us.`;
+  return `--\n${mailingAddress}\nReply STOP to stop receiving emails from us.`;
 }
+
+// Browsers submit textarea line breaks as \r\n.
+export const normalizeNewlines = (s: string) => s.replace(/\r\n?/g, "\n");
 
 export function withFooter(body: string, mailingAddress: string): string {
   return `${body.trimEnd()}\n\n${footer(mailingAddress)}`;
@@ -19,7 +23,7 @@ const esc = (s: string) =>
 
 // Plain text from the compose box -> simple safe HTML (paragraphs + line breaks).
 export function textToHtml(text: string): string {
-  return text
+  return normalizeNewlines(text)
     .split(/\n{2,}/)
     .map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`)
     .join("\n");

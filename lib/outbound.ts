@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { resend } from "./resend.ts";
-import { replySubject, textToHtml, threadingHeaders, withFooter } from "./compose.ts";
+import { normalizeNewlines, replySubject, textToHtml, threadingHeaders, withFooter } from "./compose.ts";
 
 export type SendInput =
   | { kind: "reply"; threadId: string; body: string }
@@ -11,7 +11,7 @@ export type SendResult = { ok: true; threadId: string } | { ok: false; error: st
 // Sends one email as the signed-in member and records it. `db` is the member's own
 // client, so RLS applies to every write. Nothing is saved unless Resend accepted the email.
 export async function sendOutbound(db: SupabaseClient, memberId: string, input: SendInput): Promise<SendResult> {
-  const body = input.body.trim();
+  const body = normalizeNewlines(input.body).trim();
   if (!body) return { ok: false, error: "Write a message first." };
 
   let contact: { id: string; email: string; stage: string; opted_out: boolean };
