@@ -37,7 +37,8 @@ export function ThreadControls(props: {
         </div>
       </form>
 
-      <form action={setAssignees} className="flex flex-col gap-1">
+      {/* key: remount with fresh defaults after save; React resets uncontrolled forms to their first render otherwise */}
+      <form key={assigned.join()} action={setAssignees} className="flex flex-col gap-1">
         <input type="hidden" name="threadId" value={threadId} />
         <fieldset className="flex flex-col gap-1">
           <legend className="font-medium">Assigned to</legend>
@@ -51,7 +52,7 @@ export function ThreadControls(props: {
         <button className="self-start rounded border px-2 py-1 hover:bg-zinc-50">Save assignees</button>
       </form>
 
-      <form action={updateContact} className="flex flex-col gap-2">
+      <form key={`${contact.stage}:${contact.owner_id}`} action={updateContact} className="flex flex-col gap-2">
         <input type="hidden" name="contactId" value={contact.id} />
         <label className="flex flex-col gap-1">
           <span className="font-medium">Contact stage</span>

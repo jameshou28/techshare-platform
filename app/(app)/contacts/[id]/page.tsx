@@ -45,7 +45,8 @@ async function Contact({ params }: { params: Params }) {
         )}
       </header>
 
-      <form action={updateContact} className="grid gap-3 rounded border p-4 text-sm sm:grid-cols-2">
+      {/* key: remount with fresh defaults after save */}
+      <form key={`${c.stage}:${c.owner_id}:${c.org_name}:${c.notes}`} action={updateContact} className="grid gap-3 rounded border p-4 text-sm sm:grid-cols-2">
         <input type="hidden" name="contactId" value={c.id} />
         <label className="flex flex-col gap-1">
           Organization
