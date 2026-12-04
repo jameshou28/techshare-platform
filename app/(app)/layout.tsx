@@ -2,6 +2,9 @@ import Link from "next/link";
 import { requireMember } from "@/lib/auth";
 import { signOut } from "@/app/login/actions";
 
+// Every page under here is per-user and auth-gated, so there is no static shell to show first.
+export const instant = false;
+
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requireMember();
 

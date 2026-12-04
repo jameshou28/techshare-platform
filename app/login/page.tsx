@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { signInWithEmail, signInWithGoogle } from "./actions";
 
 const ERRORS: Record<string, string> = {
@@ -8,17 +9,13 @@ const ERRORS: Record<string, string> = {
   email: "Enter a valid email address.",
 };
 
-export default async function LoginPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ error?: string; sent?: string }>;
-}) {
+type Params = Promise<{ error?: string; sent?: string }>;
+
+// Only the status banner depends on the URL, so the rest of the page prerenders.
+async function Banner({ searchParams }: { searchParams: Params }) {
   const { error, sent } = await searchParams;
-
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 p-6">
-      <h1 className="text-2xl font-semibold">TechShare Outreach</h1>
-
+    <>
       {error && (
         <p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-800">
           {ERRORS[error] ?? "Something went wrong. Try again."}
@@ -29,6 +26,17 @@ export default async function LoginPage({
           If that email has been invited, a sign-in link is on its way.
         </p>
       )}
+    </>
+  );
+}
+
+export default function LoginPage({ searchParams }: { searchParams: Params }) {
+  return (
+    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 p-6">
+      <h1 className="text-2xl font-semibold">TechShare Outreach</h1>
+      <Suspense>
+        <Banner searchParams={searchParams} />
+      </Suspense>
 
       <form action={signInWithGoogle}>
         <button className="w-full rounded border px-4 py-2 font-medium hover:bg-zinc-50">
