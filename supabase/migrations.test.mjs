@@ -7,7 +7,7 @@ const db = new PGlite();
 const dir = new URL("./migrations/", import.meta.url);
 // Minimal stand-in for Supabase's auth schema and roles.
 await db.exec(`
-  create role authenticated; create role anon; create role supabase_auth_admin;
+  create role authenticated; create role anon; create role supabase_auth_admin; create role service_role;
   create schema auth;
   create table auth.users (id uuid primary key default gen_random_uuid(), email text);
   create function auth.uid() returns uuid language sql stable as
@@ -48,5 +48,46 @@ await assert.rejects(asUser(volUid, () => db.query(`insert into members (email) 
 await asUser(adminUid, () => db.query(`insert into members (email) values ('new@x.org')`));
 assert.equal((await one(`select count(*)::int n from members where email='new@x.org'`)).n, 1, "admin can invite");
 await assert.rejects(db.query(`insert into members (email) values ('Caps@x.org')`), "emails must be lowercase");
+
+// Labels + view access
+const id = async (sql, p) => (await one(sql, p)).id;
+const contact = await id(`select id from contacts limit 1`);
+const thread = async () => id(`insert into threads (contact_id) values ($1) returning id`, [contact]);
+const label = async (name, restricted) => id(`insert into labels (name, restricted) values ($1, $2) returning id`, [name, restricted]);
+const volId = await id(`select id from members where email='vol@x.org'`);
+const newId = await id(`select id from members where email='new@x.org'`);
+const newUid = await mk("new@x.org");
+const sees = async (uid, t) => (await asUser(uid, () => one(`select count(*)::int n from threads where id=$1`, [t]))).n === 1;
+const tag = (t, l) => db.query(`insert into thread_labels values ($1, $2)`, [t, l]);
+
+const open = await thread(), board = await thread(), secret = await thread(), both = await thread();
+const tagLabel = await label("follow-up", false), boardLabel = await label("board", true), adminOnly = await label("admins only", true);
+await db.query(`insert into label_access values ($1, $2)`, [boardLabel, volId]);
+await tag(open, tagLabel); await tag(board, boardLabel); await tag(secret, adminOnly);
+await tag(both, boardLabel); await tag(both, adminOnly);
+await db.query(`insert into messages (thread_id, direction, from_addr) values ($1, 'in', 'a@b.c')`, [secret]);
+
+assert.ok(await sees(volUid, open), "unrestricted label doesn't hide");
+assert.ok(await sees(volUid, board), "member on the access list sees it");
+assert.ok(!(await sees(newUid, board)), "member not on the list doesn't");
+assert.ok(!(await sees(volUid, secret)), "restricted + empty list = admins only");
+assert.ok(!(await sees(volUid, both)), "must be on every restricted label's list");
+assert.ok(await sees(adminUid, secret), "admins see everything");
+assert.equal((await asUser(volUid, () => one(`select count(*)::int n from messages where thread_id=$1`, [secret]))).n, 0, "messages hidden too");
+assert.equal((await asUser(volUid, () => one(`select count(*)::int n from thread_labels where thread_id=$1`, [secret]))).n, 0, "labels of hidden threads hidden");
+
+// who may change labels
+const r1 = await asUser(volUid, () => db.query(`delete from thread_labels where thread_id=$1 and label_id=$2`, [board, boardLabel]));
+assert.equal(r1.affectedRows, 0, "member can't remove a restricted label");
+await assert.rejects(asUser(volUid, () => tag(open, boardLabel)), "member can't add a restricted label");
+await asUser(volUid, () => tag(board, tagLabel));
+assert.equal((await asUser(volUid, () => db.query(`delete from thread_labels where thread_id=$1 and label_id=$2`, [board, tagLabel]))).affectedRows, 1, "member can add/remove unrestricted labels");
+await assert.rejects(asUser(volUid, () => db.query(`insert into labels (name) values ('x')`)), "member can't create labels");
+await assert.rejects(asUser(volUid, () => db.query(`insert into label_access values ($1, $2)`, [adminOnly, volId])), "member can't grant themselves access");
+await assert.rejects(asUser(volUid, () => db.query(`insert into thread_assignees values ($1, $2)`, [board, newId])), "can't assign someone who can't see it");
+await asUser(adminUid, () => db.query(`insert into thread_assignees values ($1, $2)`, [board, volId]));
+assert.deepEqual((await db.query(`select thread_viewers($1) v`, [board])).rows.map((r) => r.v).sort(), [await id(`select id from members where email='admin@x.org'`), volId].sort(), "viewers = admin + listed member");
+await asUser(adminUid, () => db.query(`delete from thread_labels where thread_id=$1 and label_id=$2`, [secret, adminOnly]));
+assert.ok(await sees(volUid, secret), "admin removing the restriction reopens it");
 
 test("migrations + RLS + auth hook", () => {}); // assertions above run at import; any failure fails this file

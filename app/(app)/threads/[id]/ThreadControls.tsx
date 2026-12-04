@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { setAssignees, setThreadStatus, updateContact } from "../../manage-actions";
+import { LabelChip, type Label } from "@/components/LabelChip";
+import { setAssignees, setThreadStatus, toggleThreadLabel, updateContact } from "../../manage-actions";
 
 const STATUSES = ["open", "waiting", "done"] as const;
 const STAGES = ["new", "contacted", "replied", "meeting", "partner", "declined"] as const;
@@ -12,9 +13,13 @@ export function ThreadControls(props: {
   status: string;
   assigned: string[];
   members: Member[];
+  assignable: Member[]; // members who can see this thread (restricted labels hide it from others)
   contact: { id: string; stage: string; owner_id: string | null };
+  labels: Label[];
+  onThread: string[];
+  isAdmin: boolean;
 }) {
-  const { threadId, status, assigned, members, contact } = props;
+  const { threadId, status, assigned, members, assignable, contact, labels, onThread, isAdmin } = props;
   const label = (m: Member) => m.name || m.email;
 
   return (
@@ -37,12 +42,39 @@ export function ThreadControls(props: {
         </div>
       </form>
 
+      <div className="flex flex-col gap-1">
+        <span className="font-medium">Labels</span>
+        <div className="flex flex-wrap gap-1">
+          {labels.map((l) => {
+            const on = onThread.includes(l.id);
+            const editable = isAdmin || !l.restricted; // RLS enforces the same rule
+            if (!on && !editable) return null;
+            return (
+              <form key={l.id} action={toggleThreadLabel}>
+                <input type="hidden" name="threadId" value={threadId} />
+                <input type="hidden" name="labelId" value={l.id} />
+                <input type="hidden" name="on" value={String(!on)} />
+                <button
+                  disabled={!editable}
+                  title={on ? (editable ? `Remove ${l.name}` : "Only admins can remove restricted labels") : `Add ${l.name}`}
+                  className={on ? "" : "opacity-40 hover:opacity-100"}
+                >
+                  <LabelChip label={l} />
+                  {on && editable && <span className="ml-0.5 text-xs" aria-hidden>×</span>}
+                </button>
+              </form>
+            );
+          })}
+          {labels.length === 0 && <span className="text-zinc-500">No labels yet.</span>}
+        </div>
+      </div>
+
       {/* key: remount with fresh defaults after save; React resets uncontrolled forms to their first render otherwise */}
       <form key={assigned.join()} action={setAssignees} className="flex flex-col gap-1">
         <input type="hidden" name="threadId" value={threadId} />
         <fieldset className="flex flex-col gap-1">
           <legend className="font-medium">Assigned to</legend>
-          {members.map((m) => (
+          {assignable.map((m) => (
             <label key={m.id} className="flex items-center gap-2">
               <input type="checkbox" name="memberId" value={m.id} defaultChecked={assigned.includes(m.id)} />
               {label(m)}
