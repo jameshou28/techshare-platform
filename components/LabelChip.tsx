@@ -19,3 +19,17 @@ export function LabelChip({ label }: { label: Label }) {
 }
 
 export const COLORS = Object.keys(TONES);
+
+const STATUS_TONES: Record<string, string> = {
+  open: "bg-sage-light text-ink",
+  waiting: "bg-amber-100 text-amber-900",
+  done: "bg-paper text-muted",
+};
+
+export function StatusChip({ status }: { status: string }) {
+  return (
+    <span className={`rounded-full px-2 py-0.5 text-[0.7rem] font-bold tracking-wider uppercase ${STATUS_TONES[status] ?? STATUS_TONES.done}`}>
+      {status}
+    </span>
+  );
+}
