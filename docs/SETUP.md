@@ -1,0 +1,263 @@
+# TechShare Outreach Inbox: setup
+
+Everything needed to take this repo from GitHub to a working shared inbox.
+Do **Part 1 (dev)** on your personal domain first. **Part 2 (prod)** repeats it for `techshareproject.org`. The code is the same in both; only the settings differ.
+
+Throughout this guide:
+
+| Placeholder | Dev example | Prod |
+|---|---|---|
+| `<domain>` | `yourname.com` | `techshareproject.org` |
+| `MAIL_DOMAIN` | `mail.yourname.com` | `mail.techshareproject.org` |
+| `OUTREACH_FROM` | `outreach@mail.yourname.com` | `outreach@mail.techshareproject.org` |
+| `APP_URL` | `https://techshare-inbox-dev.vercel.app` | `https://techshare-inbox.vercel.app` (or a custom domain) |
+
+Mail runs on a **`mail.` subdomain**, so none of this touches the root domain's existing email (for example, the Gmail account).
+
+**What you'll need:** a Resend account, a Supabase account, a Vercel account, a Google Cloud account, access to the domain's DNS, and Node 24 and Docker for local development.
+
+---
+
+## Checklist
+
+**Part 1: dev (personal domain)**
+- [ ] 1. Supabase project created, migrations run
+- [ ] 2. Supabase auth configured: URLs, invite-only hook, email via Resend SMTP
+- [ ] 3. Google sign-in configured
+- [ ] 4. First admin added
+- [ ] 5. Resend domain verified for sending + receiving
+- [ ] 6. Gemini keys created
+- [ ] 7. Vercel project deployed with all env vars
+- [ ] 8. Resend webhook pointing at the deployment
+- [ ] 9. GitHub `main` protected
+- [ ] 10. Verification checklist passed
+
+**Part 2: prod (techshareproject.org)**
+- [ ] Repeat 1–8 with prod values, then run 10 again
+
+---
+
+## Part 1: dev
+
+### 1. Supabase project and database
+
+1. Go to [supabase.com/dashboard](https://supabase.com/dashboard) → **New project**. Name: `techshare-inbox-dev`. Save the database password somewhere safe.
+2. Run the migrations, **in order**. Either:
+   - **CLI (recommended):**
+     ```bash
+     npx supabase login
+     npx supabase link --project-ref <project-ref>   # the ref is in the project URL
+     npx supabase db push                             # applies supabase/migrations/0001…0004
+     ```
+   - **or by hand:** open **SQL Editor** and paste and run each file in `supabase/migrations/`, one at a time, in order: `0001_init.sql`, `0002_send_scan.sql`, `0003_labels.sql`, `0004_message_snippet.sql`.
+3. **Project Settings → API Keys.** Copy these for step 7:
+   - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
+   - Publishable key (`sb_publishable_…`) → `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+   - Secret key (`sb_secret_…`) → `SUPABASE_SECRET_KEY`. **Server only. Never put it in a `NEXT_PUBLIC_` variable.**
+
+### 2. Supabase auth settings
+
+**a. URLs:** **Authentication → URL Configuration**
+- Site URL: `APP_URL`
+- Redirect URLs: add `APP_URL/auth/callback`. Add `http://localhost:3000/auth/callback` too if you'll run the app locally against this project.
+
+**b. Invite-only hook:** **Authentication → Hooks → Add hook → Before User Created**
+- Type: **Postgres function**. Schema: `public`. Function: `hook_invite_only`.
+- Enable it. This rejects any sign-up whose email isn't in `members`, for Google and email links alike.
+- Leave **"Allow new users to sign up"** turned **on** under **Authentication → Sign In / Providers**. The hook decides who gets in; with sign-ups off, even invited people couldn't create their account.
+
+**c. Email links through Resend (required):** Supabase's built-in email only sends to members of your Supabase team, and only a few emails per hour. Volunteers need their sign-in links sent through Resend, so do this after step 5 has verified the domain:
+- **Authentication → Emails → SMTP Settings → Enable custom SMTP**
+  - Sender email: `no-reply@MAIL_DOMAIN` · Sender name: `TechShare Outreach`
+  - Host: `smtp.resend.com` · Port: `465` · Username: `resend` · Password: a Resend API key (you can create a separate "Sending access" key just for this)
+- **Authentication → Rate Limits:** raise "emails sent per hour" if needed (30 is plenty).
+
+### 3. Google sign-in
+
+1. Go to [console.cloud.google.com](https://console.cloud.google.com) → create a project (for example `techshare-inbox`).
+2. **APIs & Services → OAuth consent screen** (also called "Google Auth Platform"):
+   - User type: **External**. App name: `TechShare Outreach`. Support email: yours.
+   - Scopes: only the defaults (`email`, `profile`, `openid`).
+   - **Audience: while the app is in "Testing", only the Google accounts you list as test users can sign in.** For dev, add yourself and your testers. For prod, click **Publish app**. With only the basic scopes, Google doesn't require a review.
+3. **APIs & Services → Credentials → Create credentials → OAuth client ID**
+   - Application type: **Web application**
+   - Authorized JavaScript origins: `APP_URL`
+   - Authorized redirect URIs: `https://<project-ref>.supabase.co/auth/v1/callback`. The exact URL is shown in Supabase's Google provider panel.
+4. In Supabase, go to **Authentication → Sign In / Providers → Google** → enable it, then paste the **Client ID** and **Client secret**.
+
+### 4. First admin
+
+Supabase **SQL Editor**:
+
+```sql
+insert into members (email, name, role) values ('you@example.com', 'Your Name', 'admin');
+```
+
+The email must be lowercase. Sign in with that address (Google or email link), and invite everyone else from **Members** in the app.
+
+### 5. Resend: sending and receiving
+
+1. Go to [resend.com](https://resend.com) → **Domains → Add domain** → `MAIL_DOMAIN` (the `mail.` subdomain, not the root).
+2. **Sending:** add the DNS records Resend shows (DKIM `TXT`, plus SPF `TXT` and `MX` on `send.MAIL_DOMAIN`) at your DNS provider. Wait for **Verified**.
+3. **Receiving:** on the same domain, turn on **Receiving** and add the `MX` record Resend shows for `MAIL_DOMAIN`. Mail to anything `@MAIL_DOMAIN` now goes to Resend.
+   - Only `OUTREACH_FROM` becomes threads. Everything else, including replies to `notify@`, is acknowledged and dropped.
+4. **Optional:** add a DMARC record for `MAIL_DOMAIN` (`_dmarc.MAIL_DOMAIN TXT "v=DMARC1; p=none;"`) to help deliverability.
+5. **API Keys → Create API key → permission "Full access"** → `RESEND_API_KEY`.
+   - It has to be full access. The app reads received emails and attachments, which a "Sending access" key can't do.
+
+### 6. Gemini keys (outgoing-mail safety scan)
+
+1. Go to [aistudio.google.com/apikey](https://aistudio.google.com/apikey) → **Create API key**. Repeat in other Google Cloud projects if you want more free quota.
+2. Put them comma-separated in `GEMINI_API_KEYS=key1,key2,key3`. The app moves to the next key when one runs out of quota.
+3. Things to know:
+   - On the free tier, Google may use what you send it to improve its products. The app blocks credentials, SSNs and card numbers **before** anything reaches Gemini, but the rest of each outgoing email is sent to Google.
+   - Check Google's terms on spreading usage across several projects' keys.
+   - If every key fails, emails still send, but only after the sender confirms a "scan unavailable" warning.
+4. Optional: `GEMINI_MODEL` (default `gemini-3.1-flash-lite`).
+
+### 7. Vercel deployment
+
+1. Go to [vercel.com/new](https://vercel.com/new) → import `jameshou28/techshare-platform` → project name `techshare-inbox-dev`. The framework (Next.js) is detected automatically.
+2. **Settings → Environment Variables** (Production environment):
+
+| Name | Value |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | from step 1 |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | from step 1 |
+| `SUPABASE_SECRET_KEY` | from step 1 |
+| `RESEND_API_KEY` | from step 5 |
+| `RESEND_WEBHOOK_SECRET` | from step 8 (add it after creating the webhook, then redeploy) |
+| `MAIL_DOMAIN` | e.g. `mail.yourname.com` |
+| `OUTREACH_FROM` | e.g. `outreach@mail.yourname.com` |
+| `ORG_MAILING_ADDRESS` | full postal address incl. org name; goes in every email footer (CAN-SPAM) |
+| `APP_URL` | the project's production URL, no trailing slash |
+| `GEMINI_API_KEYS` | from step 6 |
+
+   **Never set** `RESEND_BASE_URL` or `GEMINI_BASE_URL` on Vercel. They point the app at local fake servers.
+3. Deploy. Your `APP_URL` is the **production** URL (`<project>.vercel.app`), which stays the same between deploys.
+   - **Don't** point Resend at a *preview* URL. Previews change with every deploy and are behind Vercel's login, so Resend's webhook would be blocked.
+4. If `APP_URL` changed, update Supabase (step 2a) and Google (step 3) to match.
+
+### 8. Resend webhook
+
+1. In Resend, go to **Webhooks → Add webhook**.
+   - Endpoint: `APP_URL/api/resend/webhook`
+   - Events: **`email.received`** only
+2. Copy the **signing secret** (`whsec_…`) → Vercel `RESEND_WEBHOOK_SECRET` → **redeploy**. Requests with a bad signature get a 400 and save nothing.
+
+### 9. GitHub
+
+**Settings → Branches → Add rule** for `main`:
+- Require a pull request before merging
+- Require status checks to pass → select **`check`** (the CI job)
+
+Auto-deleting merged branches is already turned on.
+
+### 10. Verification (dev)
+
+Run through these in order:
+
+1. **Sign in:** your admin email signs in with Google and with an email link. An email that wasn't invited is rejected, and no account appears under Supabase **Authentication → Users**.
+2. **Inbound:** from a personal Gmail, email `OUTREACH_FROM`. It shows up in **Inbox** within seconds, with the right sender, subject and body.
+3. **Reply:** reply from the app. It arrives in the *same* Gmail conversation. Reply again from Gmail and it lands in the *same* thread in the app.
+   - This step also checks whether Resend keeps our custom Message-ID. If the Gmail reply creates a new thread instead, report it: matching by subject is a fallback, but threading should be fixed.
+4. **Unsafe HTML:** send an email containing `<script>alert(1)</script>` and `<img src=x onerror=alert(1)>`. Nothing runs.
+5. **Notifications:** assign two members to a thread, then reply from Gmail. Both get a "New reply" email with a working link, and nobody else does. On a thread with nobody assigned and no contact owner, only admins are emailed. Replying to a notification creates no thread.
+6. **Safety scan:** start a new email containing a fake SSN (`123-45-6789`). It's blocked for a member, and an admin can override it. A normal email sends without a prompt.
+7. **Labels:** create a restricted label with nobody ticked and add it to a thread. A member can't see that thread in the inbox or open its link. Tick them and they can.
+8. **Opt-out:** reply `STOP` from Gmail. The contact shows as opted out and the reply box disappears.
+9. **Removed member:** deactivate a test member. They see nothing on their next request.
+
+---
+
+## Part 2: prod (techshareproject.org)
+
+Same steps, with separate projects so dev keeps working for testing:
+
+1. **Supabase:** a new project, `techshare-inbox`. Run all migrations, then do steps 2 and 4. **Don't** reuse the dev database.
+2. **Google:** add the prod `APP_URL` and the new Supabase callback URL to the same OAuth client (or make a new one), and **publish** the consent screen.
+3. **Resend:** add `mail.techshareproject.org` (step 5). Whoever manages techshareproject.org's DNS adds the records. Use a separate API key for prod.
+4. **Vercel:** a second project, `techshare-inbox`, from the same repo, with prod env vars (step 7). Optionally add a custom domain such as `inbox.techshareproject.org`, and use that as `APP_URL`.
+5. **Resend webhook** for the prod URL (step 8).
+6. Run the **verification** again (step 10).
+
+Both Vercel projects deploy from `main`. A merged PR goes live on both.
+
+---
+
+## Adding a database change later
+
+New migrations go in `supabase/migrations/NNNN_name.sql`. After merging, apply to **each** Supabase project (`npx supabase link --project-ref … && npx supabase db push`, or paste into SQL Editor). CI checks the migrations with an in-memory Postgres (PGlite), but it can't apply them to your projects.
+
+---
+
+## Local development
+
+Needs Node 24 and Docker running.
+
+```bash
+npm ci
+npx supabase start          # local stack on ports 553xx (API 55321, DB 55322, Studio 55323, Mailpit 55324)
+npx supabase status         # copy the publishable + secret keys
+cp .env.example .env.local  # fill in: http://127.0.0.1:55321 and the keys above
+npx supabase db reset       # applies every migration to the local DB
+```
+
+`.env.local` for fully offline testing:
+
+```bash
+RESEND_API_KEY=re_local_placeholder
+RESEND_WEBHOOK_SECRET=whsec_Y2k=
+RESEND_BASE_URL=http://127.0.0.1:4555        # fake Resend
+GEMINI_API_KEYS=quota-1,good-1               # "quota-*" keys simulate an exhausted key
+GEMINI_BASE_URL=http://127.0.0.1:4556        # fake Gemini
+MAIL_DOMAIN=mail.example.com
+OUTREACH_FROM=outreach@mail.example.com
+ORG_MAILING_ADDRESS="TechShare Project (local dev), 123 Main St, City, ST 00000"
+APP_URL=http://localhost:3000
+```
+
+Then, in separate terminals:
+
+```bash
+node scripts/mock-resend.mjs resend-calls.jsonl mock-fixtures   # logs every "sent" email
+node scripts/mock-gemini.mjs gemini-calls.jsonl                 # WARNME / BLOCKME in a body force a verdict
+npm run dev
+```
+
+- Add yourself as admin in Studio (`http://127.0.0.1:55323`, SQL editor) with the insert from step 4.
+- Sign in with an email link. The email arrives in Mailpit at `http://127.0.0.1:55324`.
+- To simulate inbound mail, put `mock-fixtures/<id>.json` (fields: `from`, `to`, `subject`, `text`, `html`, `headers`, `message_id`) and POST a signed `email.received` webhook for `<id>`.
+- For Google sign-in locally, put `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` / `_SECRET` in `supabase/.env` and add `http://127.0.0.1:55321/auth/v1/callback` as a redirect URI on the Google client.
+
+Checks (same as CI): `npm run lint && npm run typecheck && npm test && npm run build`.
+Don't run `npm run build` while `npm run dev` is running: they share `.next/` and the dev server breaks until restarted.
+
+**Keep this folder out of iCloud.** If your Desktop syncs to iCloud, keep the repo in a `*.nosync` folder, and clone it there fresh rather than moving it in. A moved folder can keep losing files while iCloud catches up.
+
+---
+
+## Environment variable reference
+
+| Variable | Where | Notes |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | all | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | all | safe in the browser; RLS protects data |
+| `SUPABASE_SECRET_KEY` | all | server only; bypasses RLS (webhook, notifications) |
+| `RESEND_API_KEY` | all | **full access** (reads received mail) |
+| `RESEND_WEBHOOK_SECRET` | all | from the Resend webhook |
+| `MAIL_DOMAIN` | all | `mail.<domain>`; used for Message-IDs and `notify@` |
+| `OUTREACH_FROM` | all | the shared address; only mail to it becomes threads |
+| `ORG_MAILING_ADDRESS` | all | email footer |
+| `APP_URL` | all | links in notifications, auth redirects |
+| `GEMINI_API_KEYS` | all | comma-separated free keys |
+| `GEMINI_MODEL` | optional | default `gemini-3.1-flash-lite` |
+| `RESEND_BASE_URL` | local only | fake Resend |
+| `GEMINI_BASE_URL` | local only | fake Gemini |
+
+## Ongoing
+
+- **People:** invite volunteers from **Members** using the exact email they'll sign in with. **Remove** cuts off access straight away.
+- **Labels:** an admin can hide sensitive threads with restricted labels.
+- **Watch** Resend → **Logs / Metrics** for bounces and spam complaints. A high complaint rate can get the domain suspended.
+- **Rotate keys** if one leaks: in Resend, Supabase or Gemini, then update Vercel and redeploy.
