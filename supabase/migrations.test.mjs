@@ -17,6 +17,8 @@ await db.exec(`
   -- Like Supabase: new tables are granted to authenticated as they're created, so a migration's revoke sticks.
   grant usage on schema public to authenticated;
   alter default privileges in schema public grant all on tables to authenticated;
+  -- Also like Supabase: new functions are callable by anon and authenticated unless a migration revokes it.
+  alter default privileges in schema public grant execute on functions to anon, authenticated;
 `);
 for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(f, dir), "utf8"));
 
@@ -146,5 +148,12 @@ const claim = () => asUser(adminUid, () => db.query(`update outbox set status='s
 assert.equal((await claim()).affectedRows, 1, "the first approval claims the draft");
 assert.equal((await claim()).affectedRows, 0, "a second approval can't claim it again");
 assert.equal((await asUser(adminUid, () => db.query(`update outbox set status='rejected' where id=$1 and status='pending'`, [claimable]))).affectedRows, 0, "send back can't touch a draft being sent");
+
+// Things only admins (or the server) may change
+assert.equal((await vol(`update members set needs_approval = false, role = 'admin' where user_id = $1`, [volUid])).affectedRows, 0, "members can't promote themselves or skip approval");
+assert.equal((await vol(`update labels set restricted = false where id = $1`, [adminOnly])).affectedRows, 0, "members can't lift a restriction");
+for (const r of ["anon", "authenticated"]) {
+  assert.equal((await one(`select has_function_privilege($1, 'hook_invite_only(jsonb)', 'execute') ok`, [r])).ok, false, `${r} can't ask the hook who's invited`);
+}
 
 test("migrations + RLS + auth hook", () => {}); // assertions above run at import; any failure fails this file
