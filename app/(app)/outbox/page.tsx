@@ -1,0 +1,142 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { requireMember } from "@/lib/auth";
+import { supabaseServer } from "@/lib/supabase/server";
+import { LocalTime } from "@/components/LocalTime";
+import { SubmitButton } from "@/components/SubmitButton";
+import type { ScanResult } from "@/lib/scan-rules";
+import { approve, removeDraft, sendBack } from "./actions";
+
+// Admins: "Approvals", every email waiting for an OK. Members: "Outbox", their own waiting and sent-back emails.
+export default function OutboxPage() {
+  return (
+    <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+      <Outbox />
+    </Suspense>
+  );
+}
+
+type Person = { name: string | null; email: string } | null;
+type Draft = {
+  id: string; thread_id: string | null; to_addr: string; org_name: string | null; subject: string; body: string;
+  scan: ScanResult; status: "pending" | "rejected"; error: string | null; review_note: string | null; created_at: string;
+  author: Person; reviewer: Person;
+};
+
+const who = (p: Person) => (p ? p.name || p.email : "a former member");
+
+async function Outbox() {
+  const me = await requireMember();
+  const isAdmin = me.role === "admin";
+  const db = await supabaseServer();
+  // RLS: admins get every draft, members only their own.
+  let q = db
+    .from("outbox")
+    .select("id, thread_id, to_addr, org_name, subject, body, scan, status, error, review_note, created_at, author:members!outbox_author_id_fkey(name, email), reviewer:members!outbox_reviewed_by_fkey(name, email)")
+    .order("created_at");
+  if (isAdmin) q = q.eq("status", "pending");
+  const { data } = await q;
+  const drafts = (data ?? []) as unknown as Draft[];
+
+  return (
+    <div className="flex max-w-3xl flex-col gap-6">
+      <div>
+        <p className="eyebrow">{isAdmin ? "Admin" : "Your emails"}</p>
+        <h1 className="page-title">{isAdmin ? "Approvals" : "Outbox"}</h1>
+      </div>
+      <p className="text-sm text-muted">
+        {isAdmin
+          ? "Emails from members who need an admin's OK. Approve sends it exactly as written. Send back returns it to the author with your note. Turn approval on or off per member under Members."
+          : "An admin checks your emails before they go out. They wait here until then, and you get an email when one is sent or sent back."}
+      </p>
+
+      {drafts.length === 0 ? (
+        <div className="card py-14 text-center">
+          <p className="font-display text-xl font-bold">Nothing waiting.</p>
+        </div>
+      ) : (
+        <ul className="flex flex-col gap-4">
+          {drafts.map((d) => (
+            <li key={d.id} className="card flex flex-col gap-3 p-5 text-sm">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="eyebrow">
+                  {d.thread_id ? "Reply" : "New conversation"}
+                  {d.status === "rejected" && " · sent back"}
+                </span>
+                <span className="text-muted"><LocalTime iso={d.created_at} /></span>
+              </div>
+              <div>
+                <h2 className="font-display text-lg font-bold">{d.subject || "(no subject)"}</h2>
+                <p className="text-muted">
+                  To {d.org_name ? `${d.org_name} (${d.to_addr})` : d.to_addr}
+                  {isAdmin && ` · written by ${who(d.author)}`}
+                </p>
+              </div>
+
+              {d.scan.verdict !== "ok" && (
+                <div className="border border-amber-700 bg-amber-50 p-3 text-amber-900">
+                  <p className="font-bold">The safety scan flagged this. {isAdmin ? who(d.author) : "You"} chose to send it anyway.</p>
+                  <ul className="list-disc pl-5">
+                    {d.scan.findings.map((f, i) => (
+                      <li key={i}>
+                        <span className="font-semibold">{f.category}</span>
+                        {f.excerpt && <> (<code>{f.excerpt}</code>)</>}: {f.reason}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <pre className="border border-ink/15 bg-white p-3 font-sans whitespace-pre-wrap">{d.body}</pre>
+
+              {d.error && (
+                <p role="alert" className="border border-red-800 bg-red-50 p-3 text-red-900">
+                  Not sent: {d.error}
+                </p>
+              )}
+              {d.status === "rejected" && (
+                <p className="border border-ink/30 bg-paper p-3">
+                  Sent back by {who(d.reviewer)}{d.review_note ? `: ${d.review_note}` : "."}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+                {isAdmin ? (
+                  <>
+                    <form action={approve}>
+                      <input type="hidden" name="id" value={d.id} />
+                      <input type="hidden" name="threadId" value={d.thread_id ?? ""} />
+                      <SubmitButton pendingText="Sending…" className="btn btn-primary">Approve and send</SubmitButton>
+                    </form>
+                    {d.thread_id && (
+                      <Link href={`/threads/${d.thread_id}`} className="font-semibold text-sage-dark hover:underline">Open thread →</Link>
+                    )}
+                    <details className="basis-full">
+                      <summary className="cursor-pointer font-semibold text-red-700">Send back…</summary>
+                      <form action={sendBack} className="mt-2 flex flex-col gap-2">
+                        <input type="hidden" name="id" value={d.id} />
+                        <textarea name="note" rows={2} className="field" aria-label="Note to the author" placeholder="What should they change? (optional)" />
+                        <SubmitButton pendingText="Sending back…" className="btn btn-secondary self-start">Send back</SubmitButton>
+                      </form>
+                    </details>
+                  </>
+                ) : (
+                  <form action={removeDraft}>
+                    <input type="hidden" name="id" value={d.id} />
+                    <input type="hidden" name="threadId" value={d.thread_id ?? ""} />
+                    <SubmitButton pendingText="Removing…" className="btn btn-secondary">
+                      {d.status === "pending" ? "Withdraw" : "Dismiss"}
+                    </SubmitButton>
+                  </form>
+                )}
+                {!isAdmin && d.thread_id && (
+                  <Link href={`/threads/${d.thread_id}`} className="font-semibold text-sage-dark hover:underline">Open thread →</Link>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

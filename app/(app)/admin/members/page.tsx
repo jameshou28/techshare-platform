@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { requireAdmin } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
-import { inviteMember, setActive, setRole } from "./actions";
+import { inviteMember, setActive, setNeedsApproval, setRole } from "./actions";
 
 export default function MembersPage() {
   return (
@@ -16,7 +16,7 @@ async function Members() {
   const supabase = await supabaseServer();
   const { data: members } = await supabase
     .from("members")
-    .select("id, email, name, role, active, user_id")
+    .select("id, email, name, role, active, user_id, needs_approval")
     .order("created_at");
 
   return (
@@ -42,15 +42,19 @@ async function Members() {
             <option value="admin">Admin</option>
           </select>
         </label>
+        <label className="flex items-center gap-1 pb-1.5 text-sm">
+          <input type="checkbox" name="needsApproval" /> Needs approval to send
+        </label>
         <button className="btn btn-primary">Invite</button>
       </form>
       <p className="text-xs text-muted">
         Invited people sign in with Google or an email link using this exact address.
+        With <strong>approval</strong> on, a member&apos;s emails wait under Approvals until an admin sends them. Admins never need approval.
       </p>
 
       <table className="card w-full text-left text-sm [&_td]:px-4 [&_th]:px-4">
         <thead className="border-b border-ink text-xs tracking-wider text-muted uppercase">
-          <tr><th className="py-2">Email</th><th>Name</th><th>Role</th><th>Status</th><th /></tr>
+          <tr><th className="py-2">Email</th><th>Name</th><th>Role</th><th>Approval</th><th>Status</th><th /></tr>
         </thead>
         <tbody>
           {members?.map((m) => (
@@ -63,6 +67,20 @@ async function Members() {
                     <input type="hidden" name="id" value={m.id} />
                     <input type="hidden" name="role" value={m.role === "admin" ? "member" : "admin"} />
                     <button className="btn btn-secondary px-3 py-0.5 text-xs capitalize" title="Click to switch role">{m.role}</button>
+                  </form>
+                )}
+              </td>
+              <td>
+                {m.role === "admin" ? <span className="text-muted">—</span> : (
+                  <form action={setNeedsApproval}>
+                    <input type="hidden" name="id" value={m.id} />
+                    <input type="hidden" name="on" value={String(!m.needs_approval)} />
+                    <button
+                      className={`btn px-3 py-0.5 text-xs ${m.needs_approval ? "btn-primary" : "btn-secondary"}`}
+                      title={m.needs_approval ? "Click to let them send without approval" : "Click to require an admin's OK on their emails"}
+                    >
+                      {m.needs_approval ? "Required" : "Off"}
+                    </button>
                   </form>
                 )}
               </td>

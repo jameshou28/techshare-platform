@@ -14,10 +14,11 @@ await db.exec(`
     $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
   grant usage on schema auth to authenticated;
   grant execute on function auth.uid() to authenticated;
+  -- Like Supabase: new tables are granted to authenticated as they're created, so a migration's revoke sticks.
+  grant usage on schema public to authenticated;
+  alter default privileges in schema public grant all on tables to authenticated;
 `);
 for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(f, dir), "utf8"));
-await db.exec(`grant usage on schema public to authenticated;
-  grant all on all tables in schema public to authenticated;`);
 
 const one = async (sql, p) => (await db.query(sql, p)).rows[0];
 const asUser = async (uid, fn) => {
@@ -95,5 +96,18 @@ const snip = async (text, html) => (await one(`insert into messages (thread_id, 
 assert.equal(await snip(null, "<style>p{color:red}</style><p>Hello&nbsp;there,</p>\n<p>Tom &amp; Ana</p><script>x()</script><p>Bye</p>"), "Hello there, Tom & Ana Bye");
 assert.equal(await snip("  Plain\n\n text ", "<p>ignored</p>"), "Plain text");
 assert.equal((await snip("x".repeat(500), null)).length, 200);
+
+// Approval queue: the server writes drafts; authors see and withdraw their own; only admins review
+const adminId = await id(`select id from members where email='admin@x.org'`);
+const queue = (author, t) => id(`insert into outbox (author_id, thread_id, to_addr, subject, body, scan) values ($1, $2, 'org@a.com', 'Hi', 'Body', '{"verdict":"ok"}') returning id`, [author, t]);
+const outbox = async (uid) => (await asUser(uid, () => db.query(`select id from outbox`))).rows.map((r) => r.id).sort();
+const mine = await queue(volId, open), theirs = await queue(newId, null), hidden = await queue(volId, both);
+assert.deepEqual(await outbox(volUid), [mine], "authors see their own drafts, not others' or ones on threads they can't see");
+assert.deepEqual(await outbox(adminUid), [mine, theirs, hidden].sort(), "admins see every draft");
+await assert.rejects(asUser(volUid, () => db.query(`insert into outbox (author_id, to_addr, subject, body, scan) values ($1, 'x@y.z', 's', 'b', '{"verdict":"ok"}')`, [volId])), "members can't queue directly (no made-up scan results)");
+assert.equal((await asUser(volUid, () => db.query(`update outbox set status='rejected' where id=$1`, [mine]))).affectedRows, 0, "members can't review");
+assert.equal((await asUser(adminUid, () => db.query(`update outbox set status='rejected', reviewed_by=$2 where id=$1`, [theirs, adminId]))).affectedRows, 1, "admins send back");
+assert.equal((await asUser(volUid, () => db.query(`delete from outbox where id=$1`, [theirs]))).affectedRows, 0, "can't withdraw someone else's draft");
+assert.equal((await asUser(volUid, () => db.query(`delete from outbox where id=$1`, [mine]))).affectedRows, 1, "authors withdraw their own");
 
 test("migrations + RLS + auth hook", () => {}); // assertions above run at import; any failure fails this file
