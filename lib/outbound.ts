@@ -63,16 +63,23 @@ export async function sendOutbound(
   return deliver(db, d, { sentBy: me.id, senderName: me.name || me.email, approvedBy: null, scan, overrideBy: decision.override ? me.id : null });
 }
 
+// An approval holds its claim this long. Past it, the attempt is assumed to have died mid-send and another may take
+// over; that's safe because Resend keeps the idempotency key for 24 hours, so the email still goes out once.
+const CLAIM_MS = 2 * 60 * 1000;
+
 // An admin approves a queued email. It's sent with the author as sender and the admin as approver, then
 // removed from the outbox. `db` is the admin's own client. A failure is saved on the draft for the page to show.
 export async function approveQueued(db: SupabaseClient, admin: Member, outboxId: string): Promise<void> {
+  // One atomic claim: while it's 'sending', send back / withdraw (pending-only) and other approvals leave it alone.
+  const stale = new Date(Date.now() - CLAIM_MS).toISOString();
   const { data: q } = await db
     .from("outbox")
-    .select("id, author_id, thread_id, to_addr, org_name, subject, body, scan, author:members!outbox_author_id_fkey(name, email)")
+    .update({ status: "sending", claimed_at: new Date().toISOString(), error: null })
     .eq("id", outboxId)
-    .eq("status", "pending")
+    .or(`status.eq.pending,and(status.eq.sending,claimed_at.lt."${stale}")`)
+    .select("id, author_id, thread_id, to_addr, org_name, subject, body, scan, author:members!outbox_author_id_fkey(name, email)")
     .maybeSingle();
-  if (!q) return; // already sent, withdrawn or sent back
+  if (!q) return; // already sent, being sent, withdrawn or sent back
 
   // Checked again now: the contact may have opted out, or the thread been hidden, since it was written.
   const p = await prepare(
@@ -92,7 +99,7 @@ export async function approveQueued(db: SupabaseClient, admin: Member, outboxId:
       )
     : p;
   if (!res.ok) {
-    await db.from("outbox").update({ error: res.error }).eq("id", q.id);
+    await db.from("outbox").update({ status: "pending", claimed_at: null, error: res.error }).eq("id", q.id);
     return;
   }
 

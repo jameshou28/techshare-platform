@@ -123,7 +123,7 @@ async function Thread({ params }: { params: Params }) {
                 <li key={d.id} className="card border-dashed p-5">
                   <div className="mb-3 flex flex-wrap justify-between gap-2 text-sm">
                     <span>
-                      <strong>{d.status === "pending" ? "Waiting for approval" : "Sent back, not sent"}</strong>
+                      <strong>{d.status === "rejected" ? "Sent back, not sent" : d.status === "sending" ? "Being sent" : "Waiting for approval"}</strong>
                       <span className="text-muted"> · written by {author ? author.name || author.email : "a former member"}</span>
                     </span>
                     <span className="text-muted"><LocalTime iso={d.created_at} /></span>

@@ -19,7 +19,7 @@ export default function OutboxPage() {
 type Person = { name: string | null; email: string } | null;
 type Draft = {
   id: string; thread_id: string | null; to_addr: string; org_name: string | null; subject: string; body: string;
-  scan: ScanResult; status: "pending" | "rejected"; error: string | null; review_note: string | null; created_at: string;
+  scan: ScanResult; status: "pending" | "sending" | "rejected"; error: string | null; review_note: string | null; created_at: string;
   author: Person; reviewer: Person;
 };
 
@@ -34,7 +34,7 @@ async function Outbox() {
     .from("outbox")
     .select("id, thread_id, to_addr, org_name, subject, body, scan, status, error, review_note, created_at, author:members!outbox_author_id_fkey(name, email), reviewer:members!outbox_reviewed_by_fkey(name, email)")
     .order("created_at");
-  if (isAdmin) q = q.eq("status", "pending");
+  if (isAdmin) q = q.in("status", ["pending", "sending"]);
   const { data } = await q;
   const drafts = (data ?? []) as unknown as Draft[];
 
@@ -62,6 +62,7 @@ async function Outbox() {
                 <span className="eyebrow">
                   {d.thread_id ? "Reply" : "New conversation"}
                   {d.status === "rejected" && " · sent back"}
+                  {d.status === "sending" && " · being sent"}
                 </span>
                 <span className="text-muted"><LocalTime iso={d.created_at} /></span>
               </div>
@@ -106,21 +107,25 @@ async function Outbox() {
                     <form action={approve}>
                       <input type="hidden" name="id" value={d.id} />
                       <input type="hidden" name="threadId" value={d.thread_id ?? ""} />
-                      <SubmitButton pendingText="Sending…" className="btn btn-primary">Approve and send</SubmitButton>
+                      <SubmitButton pendingText="Sending…" className="btn btn-primary">
+                        {d.status === "sending" ? "Retry sending" : "Approve and send"}
+                      </SubmitButton>
                     </form>
                     {d.thread_id && (
                       <Link href={`/threads/${d.thread_id}`} className="font-semibold text-sage-dark hover:underline">Open thread →</Link>
                     )}
-                    <details className="basis-full">
-                      <summary className="cursor-pointer font-semibold text-red-700">Send back…</summary>
-                      <form action={sendBack} className="mt-2 flex flex-col gap-2">
-                        <input type="hidden" name="id" value={d.id} />
-                        <textarea name="note" rows={2} className="field" aria-label="Note to the author" placeholder="What should they change? (optional)" />
-                        <SubmitButton pendingText="Sending back…" className="btn btn-secondary self-start">Send back</SubmitButton>
-                      </form>
-                    </details>
+                    {d.status === "pending" && (
+                      <details className="basis-full">
+                        <summary className="cursor-pointer font-semibold text-red-700">Send back…</summary>
+                        <form action={sendBack} className="mt-2 flex flex-col gap-2">
+                          <input type="hidden" name="id" value={d.id} />
+                          <textarea name="note" rows={2} className="field" aria-label="Note to the author" placeholder="What should they change? (optional)" />
+                          <SubmitButton pendingText="Sending back…" className="btn btn-secondary self-start">Send back</SubmitButton>
+                        </form>
+                      </details>
+                    )}
                   </>
-                ) : (
+                ) : d.status !== "sending" && (
                   <form action={removeDraft}>
                     <input type="hidden" name="id" value={d.id} />
                     <input type="hidden" name="threadId" value={d.thread_id ?? ""} />

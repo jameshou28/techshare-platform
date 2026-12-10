@@ -44,10 +44,10 @@ export async function sendBack(formData: FormData) {
   done(q?.thread_id);
 }
 
-// The author withdraws a waiting draft or dismisses a sent-back one.
+// The author withdraws a waiting draft or dismisses a sent-back one. Not one that's being sent right now.
 export async function removeDraft(formData: FormData) {
   await requireMember();
   const db = await supabaseServer();
-  await db.from("outbox").delete().eq("id", String(formData.get("id")));
+  await db.from("outbox").delete().eq("id", String(formData.get("id"))).in("status", ["pending", "rejected"]);
   done(String(formData.get("threadId") ?? "") || null);
 }

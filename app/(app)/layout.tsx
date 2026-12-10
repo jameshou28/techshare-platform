@@ -14,7 +14,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   let waiting = 0;
   if (isAdmin || me.needs_approval) {
     let q = (await supabaseServer()).from("outbox").select("id", { count: "exact", head: true });
-    if (isAdmin) q = q.eq("status", "pending");
+    if (isAdmin) q = q.in("status", ["pending", "sending"]);
     waiting = (await q).count ?? 0;
   }
 
