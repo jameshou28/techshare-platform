@@ -37,10 +37,16 @@ async function Thread({ params }: { params: Params }) {
     .maybeSingle();
   if (!thread) notFound();
 
-  const [{ data: messages }, { data: members }, { data: labels }, { data: viewers }] = await Promise.all([
+  const [{ data: messages }, { data: drafts }, { data: members }, { data: labels }, { data: viewers }] = await Promise.all([
     supabase
       .from("messages")
-      .select("id, direction, from_addr, to_addrs, created_at, html, text, attachments, scan, scan_override_by, members!messages_sent_by_fkey(name, email)")
+      .select("id, direction, from_addr, to_addrs, created_at, html, text, attachments, scan, scan_override_by, members!messages_sent_by_fkey(name, email), approver:members!messages_approved_by_fkey(name, email)")
+      .eq("thread_id", id)
+      .order("created_at"),
+    // Replies waiting for an admin. RLS: admins see all, members only their own.
+    supabase
+      .from("outbox")
+      .select("id, body, status, review_note, created_at, author:members!outbox_author_id_fkey(name, email)")
       .eq("thread_id", id)
       .order("created_at"),
     supabase.from("members").select("id, name, email").eq("active", true).order("name"),
@@ -54,6 +60,7 @@ async function Thread({ params }: { params: Params }) {
   const assigned = (thread.thread_assignees as { member_id: string }[]).map((a) => a.member_id);
   const onThread = (thread.thread_labels as { label_id: string }[]).map((l) => l.label_id);
   const canSee = new Set((viewers ?? []) as string[]);
+  const needsApproval = me.role !== "admin" && me.needs_approval;
 
   return (
     <div className="grid gap-6 md:grid-cols-[1fr_16rem]">
@@ -74,12 +81,14 @@ async function Thread({ params }: { params: Params }) {
         <ol className="flex flex-col gap-4">
           {(messages ?? []).map((m) => {
             const sender = m.members as unknown as { name: string | null; email: string } | null;
+            const approver = m.approver as unknown as { name: string | null; email: string } | null;
             return (
               <li key={m.id} className={`card p-5 ${m.direction === "out" ? "border-l-4 border-l-sage" : ""}`}>
                 <div className="mb-3 flex flex-wrap justify-between gap-2 text-sm">
                   <span>
                     <strong>{m.direction === "in" ? m.from_addr : "TechShare"}</strong>
                     {m.direction === "out" && sender && <span className="text-muted"> · sent by {sender.name || sender.email}</span>}
+                    {approver && <span className="text-muted">, approved by {approver.name || approver.email}</span>}
                     {m.scan_override_by && (
                       <span className="ml-2 rounded-full bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900">
                         sent despite safety {(m.scan as { verdict: string } | null)?.verdict === "block" ? "block" : "warning"}
@@ -106,10 +115,35 @@ async function Thread({ params }: { params: Params }) {
           })}
         </ol>
 
+        {(drafts ?? []).length > 0 && (
+          <ol className="flex flex-col gap-4">
+            {(drafts ?? []).map((d) => {
+              const author = d.author as unknown as { name: string | null; email: string } | null;
+              return (
+                <li key={d.id} className="card border-dashed p-5">
+                  <div className="mb-3 flex flex-wrap justify-between gap-2 text-sm">
+                    <span>
+                      <strong>{d.status === "pending" ? "Waiting for approval" : "Sent back, not sent"}</strong>
+                      <span className="text-muted"> · written by {author ? author.name || author.email : "a former member"}</span>
+                    </span>
+                    <span className="text-muted"><LocalTime iso={d.created_at} /></span>
+                  </div>
+                  <pre className="font-sans text-sm whitespace-pre-wrap">{d.body}</pre>
+                  {d.status === "rejected" && d.review_note && <p className="mt-3 text-sm">Note: {d.review_note}</p>}
+                  <Link href="/outbox" className="mt-3 inline-block text-sm font-semibold text-sage-dark hover:underline">
+                    {me.role === "admin" ? "Review in Approvals →" : "Open your outbox →"}
+                  </Link>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+
         {!contact?.opted_out && (
           <section className="card p-5">
             <h2 className="mb-3 font-display text-lg font-bold">Reply to {contact?.email}</h2>
-            <SendForm action={replyAction} submitLabel="Send reply">
+            {needsApproval && <p className="mb-3 text-sm text-muted">An admin checks your emails before they&apos;re sent.</p>}
+            <SendForm action={replyAction} submitLabel={needsApproval ? "Send for approval" : "Send reply"}>
               <input type="hidden" name="threadId" value={thread.id} />
               <textarea name="body" required rows={6} aria-label="Reply" className="field" />
             </SendForm>

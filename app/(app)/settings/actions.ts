@@ -1,0 +1,47 @@
+"use server";
+
+import { randomBytes } from "node:crypto";
+import { redirect } from "next/navigation";
+import { requireMember } from "@/lib/auth";
+import { isEmail } from "@/lib/compose";
+import { sendConfirmation } from "@/lib/notify";
+import { tokenHash } from "@/lib/notify-rules";
+import { supabaseAdmin } from "@/lib/supabase/server";
+
+// Writes use the service role, always on the caller's own row: members can't write notify_prefs
+// (0006_notify_email.sql), so a new address only takes effect once its inbox clicks the emailed link.
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export async function startNotifyEmail(formData: FormData) {
+  const me = await requireMember();
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  if (!isEmail(email)) redirect("/settings?error=email");
+  if (email === me.email) return resetNotifyEmail(); // nothing to confirm
+
+  // ponytail: no resend throttle; a member could re-send the link to one address repeatedly. Add one if that's ever abused.
+  const token = randomBytes(32).toString("base64url");
+  const { error } = await supabaseAdmin().from("notify_prefs").upsert({
+    member_id: me.id,
+    pending_email: email,
+    token_hash: tokenHash(token),
+    token_expires_at: new Date(Date.now() + DAY_MS).toISOString(),
+  });
+  if (error) redirect("/settings?error=save");
+  try {
+    await sendConfirmation(email, me.name || me.email, `${process.env.APP_URL}/auth/confirm-email?token=${token}`);
+  } catch (e) {
+    console.error(e);
+    redirect("/settings?error=send");
+  }
+  redirect("/settings?sent=1");
+}
+
+// Back to the sign-in address; also cancels a pending change.
+export async function resetNotifyEmail() {
+  const me = await requireMember();
+  const { error } = await supabaseAdmin()
+    .from("notify_prefs")
+    .upsert({ member_id: me.id, email: null, pending_email: null, token_hash: null, token_expires_at: null });
+  redirect(error ? "/settings?error=save" : "/settings?saved=1");
+}

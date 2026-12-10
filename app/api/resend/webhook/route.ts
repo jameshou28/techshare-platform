@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
   let notified: string[] = [];
   if ("threadId" in result && !result.autoReply) {
     try {
-      notified = await notifyNewMessage(db, { threadId: result.threadId, from: email.from, subject: email.subject, text: email.text, html: email.html });
+      notified = await notifyNewMessage(db, { threadId: result.threadId, from: email.from, text: email.text, html: email.html });
     } catch (e) {
       // The message is saved; a failed ping must not make Resend retry (that's handled as a duplicate anyway).
       console.error(e);

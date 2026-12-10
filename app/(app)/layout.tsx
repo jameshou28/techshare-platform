@@ -2,12 +2,21 @@ import Link from "next/link";
 import { requireMember } from "@/lib/auth";
 import { signOut } from "@/app/login/actions";
 import { NavLink } from "@/components/NavLink";
+import { supabaseServer } from "@/lib/supabase/server";
 
 // Every page under here is per-user and auth-gated, so there is no static shell to show first.
 export const instant = false;
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requireMember();
+  const isAdmin = me.role === "admin";
+  // Admins: emails waiting for their OK. Members who need approval: their own waiting or sent-back ones (RLS).
+  let waiting = 0;
+  if (isAdmin || me.needs_approval) {
+    let q = (await supabaseServer()).from("outbox").select("id", { count: "exact", head: true });
+    if (isAdmin) q = q.eq("status", "pending");
+    waiting = (await q).count ?? 0;
+  }
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -21,11 +30,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <nav className="flex items-center gap-5">
             <NavLink href="/inbox">Inbox</NavLink>
             <NavLink href="/contacts">Contacts</NavLink>
-            {me.role === "admin" && <NavLink href="/admin/members">Members</NavLink>}
-            {me.role === "admin" && <NavLink href="/admin/labels">Labels</NavLink>}
+            {(isAdmin || me.needs_approval) && (
+              <NavLink href="/outbox">
+                {isAdmin ? "Approvals" : "Outbox"}
+                {waiting > 0 && <span className="ml-1.5 rounded-full bg-ink px-1.5 py-0.5 text-[0.7rem] tracking-normal text-paper">{waiting}</span>}
+              </NavLink>
+            )}
+            {isAdmin && <NavLink href="/admin/members">Members</NavLink>}
+            {isAdmin && <NavLink href="/admin/labels">Labels</NavLink>}
           </nav>
           <div className="ml-auto flex items-center gap-4 text-sm">
-            <span className="hidden text-ink-2 sm:inline">{me.name || me.email}</span>
+            <Link href="/settings" title="Settings" className="text-ink-2 hover:underline">{me.name || me.email}</Link>
             <form action={signOut}>
               <button className="font-semibold underline underline-offset-4 hover:no-underline">Sign out</button>
             </form>

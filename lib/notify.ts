@@ -1,51 +1,153 @@
+import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { threadingHeaders } from "./compose.ts";
 import { resend } from "./resend.ts";
-import { notificationText, pickRecipients, snippet, type NotifyMember } from "./notify-rules.ts";
+import { supabaseAdmin } from "./supabase/server.ts";
+import {
+  approvalRequestText, confirmAddressText, pickRecipients, reviewResultText, snippet, threadSubject, updateText,
+  type NotifyMember,
+} from "./notify-rules.ts";
 
-type Row = NotifyMember & { id: string };
+// Emails to members about what happens in the app. Everything here runs as the service role: personal
+// addresses (notify_prefs) and the notification log are server-only.
 
-// Emails the people responsible for a thread about a new inbound message.
-// `db` is the service-role client (called from the webhook, where there's no signed-in user).
+type Recipient = { id: string; email: string };
+const from = () => `TechShare Inbox <notify@${process.env.MAIL_DOMAIN}>`;
+const threadUrl = (id: string) => `${process.env.APP_URL}/threads/${id}`;
+
+// New mail from outside (webhook): the thread's assignees, else the contact's owner, else every admin.
 export async function notifyNewMessage(
   db: SupabaseClient,
-  msg: { threadId: string; from: string; subject: string; text: string | null; html: string | null },
+  msg: { threadId: string; from: string; text: string | null; html: string | null },
 ): Promise<string[]> {
+  const people = await threadPeople(db, msg.threadId);
+  if (!people) return [];
+  return notifyMembers(db, pickRecipients({ ...people, adminsIfNobody: true }), {
+    threadId: msg.threadId,
+    text: updateText({ headline: `New reply from ${msg.from}`, snippet: snippet(msg.text, msg.html), url: threadUrl(msg.threadId) }),
+  });
+}
+
+// A teammate emailed the contact: tell the thread's people, except whoever wrote or approved it.
+export async function notifySent(threadId: string, p: { by: (string | null)[]; byName: string; to: string; body: string }): Promise<string[]> {
+  const db = supabaseAdmin();
+  const people = await threadPeople(db, threadId);
+  if (!people) return [];
+  return notifyMembers(db, pickRecipients({ ...people, exclude: p.by }), {
+    threadId,
+    text: updateText({ headline: `${p.byName} emailed ${p.to}`, snippet: snippet(p.body, null), url: threadUrl(threadId) }),
+  });
+}
+
+// Members were added to a thread: tell each of them, unless they added themselves.
+export async function notifyAssigned(threadId: string, memberIds: string[], by: { id: string; name: string }): Promise<string[]> {
+  const db = supabaseAdmin();
+  const people = await threadPeople(db, threadId);
+  if (!people) return [];
+  const to = people.allMembers.filter((m) => m.active && memberIds.includes(m.id) && m.id !== by.id);
+  return notifyMembers(db, to, {
+    threadId,
+    text: updateText({ headline: `${by.name} assigned you to this conversation.`, url: threadUrl(threadId) }),
+  });
+}
+
+// A member's email is waiting for approval: tell every active admin.
+export async function notifyApprovers(p: { author: string; to: string; subject: string; threadId: string | null }): Promise<string[]> {
+  const db = supabaseAdmin();
+  const { data: admins } = await db.from("members").select("id, email").eq("role", "admin").eq("active", true);
+  return notifyMembers(db, admins ?? [], {
+    threadId: p.threadId,
+    subject: `Approval needed: ${p.subject || "(no subject)"}`,
+    text: approvalRequestText({ ...p, url: `${process.env.APP_URL}/outbox` }),
+  });
+}
+
+// Tells the author what an admin decided about their email.
+export async function notifyAuthor(p: {
+  author: Recipient; approved: boolean; reviewer: string; to: string; subject: string; note: string | null; body: string; threadId: string | null;
+}): Promise<string[]> {
+  const url = `${process.env.APP_URL}${p.approved && p.threadId ? `/threads/${p.threadId}` : "/outbox"}`;
+  return notifyMembers(supabaseAdmin(), [p.author], {
+    threadId: p.threadId,
+    subject: `${p.approved ? "Sent" : "Sent back"}: ${p.subject || "(no subject)"}`,
+    text: reviewResultText({ ...p, url }),
+  });
+}
+
+// The link that confirms a personal notification address. Goes only to the new address.
+export async function sendConfirmation(to: string, name: string, url: string): Promise<void> {
+  const { error } = await resend.emails.send({
+    from: from(),
+    to: [to],
+    subject: "Confirm your TechShare Outreach notification address",
+    text: confirmAddressText({ name, url }),
+  });
+  if (error) throw new Error(`confirmation email failed: ${error.message}`);
+}
+
+// The people responsible for a thread, limited to members who can see it (restricted labels hide some threads).
+async function threadPeople(db: SupabaseClient, threadId: string) {
   const [{ data: thread }, { data: members }, { data: viewers }] = await Promise.all([
     db
       .from("threads")
       .select("thread_assignees(members(id, email, role, active)), contacts(owner:members(id, email, role, active))")
-      .eq("id", msg.threadId)
-      .single(),
+      .eq("id", threadId)
+      .maybeSingle(),
     db.from("members").select("id, email, role, active"),
-    db.rpc("thread_viewers", { t: msg.threadId }),
+    db.rpc("thread_viewers", { t: threadId }),
   ]);
-  if (!thread) return [];
-  // Restricted labels can hide a thread from some members: never email them about it.
+  if (!thread) return null;
   const canSee = new Set((viewers ?? []) as string[]);
-  const visible = (m: Row | null | undefined): m is Row => !!m && canSee.has(m.id);
-
+  const visible = (m: NotifyMember | null | undefined): m is NotifyMember => !!m && canSee.has(m.id);
   const t = thread as unknown as {
-    thread_assignees: { members: Row | null }[];
-    contacts: { owner: Row | null } | null;
+    thread_assignees: { members: NotifyMember | null }[];
+    contacts: { owner: NotifyMember | null } | null;
   };
-  const to = pickRecipients({
+  const owner = t.contacts?.owner;
+  return {
     assignees: t.thread_assignees.map((a) => a.members).filter(visible),
-    owner: visible(t.contacts?.owner) ? t.contacts!.owner : null,
-    allMembers: ((members ?? []) as Row[]).filter(visible),
-  });
-  if (!to.length) return [];
+    owner: visible(owner) ? owner : null,
+    allMembers: ((members ?? []) as NotifyMember[]).filter(visible),
+  };
+}
 
-  const { error } = await resend.emails.send({
-    from: `TechShare Inbox <notify@${process.env.MAIL_DOMAIN}>`,
-    to,
-    subject: `New reply: ${msg.subject || "(no subject)"}`,
-    text: notificationText({
-      from: msg.from,
-      subject: msg.subject,
-      snippet: snippet(msg.text, msg.html),
-      url: `${process.env.APP_URL}/threads/${msg.threadId}`,
-    }),
+// Emails each member separately, to their confirmed personal address if they set one, else their sign-in email
+// (separate emails, so nobody sees a teammate's personal address). With a thread, every email has that thread's
+// subject and replies to the notifications the member already got about it (In-Reply-To / References), so
+// their mail app shows one conversation per thread. `subject` is only used when there's no thread.
+// ponytail: one batch call, max 100 recipients; chunk it if the team ever outgrows that.
+async function notifyMembers(
+  db: SupabaseClient,
+  to: Recipient[],
+  n: { threadId: string | null; subject?: string; text: string },
+): Promise<string[]> {
+  if (!to.length) return [];
+  const ids = to.map((m) => m.id);
+  const [{ data: prefs }, { data: earlier }, { data: thread }] = await Promise.all([
+    db.from("notify_prefs").select("member_id, email").in("member_id", ids).not("email", "is", null),
+    n.threadId
+      ? db.from("notifications").select("member_id, message_id").eq("thread_id", n.threadId).in("member_id", ids).order("created_at")
+      : Promise.resolve({ data: [] as { member_id: string; message_id: string }[] }),
+    n.threadId ? db.from("threads").select("subject").eq("id", n.threadId).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  const address = new Map((prefs ?? []).map((p) => [p.member_id as string, p.email as string]));
+  const subject = thread ? threadSubject(thread.subject as string) : (n.subject ?? "TechShare Outreach");
+
+  const outgoing = to.map((m) => {
+    const messageId = `<notify-${randomUUID()}@${process.env.MAIL_DOMAIN}>`;
+    const prior = (earlier ?? []).filter((e) => e.member_id === m.id).map((e) => e.message_id as string);
+    return { memberId: m.id, messageId, to: address.get(m.id) ?? m.email, headers: threadingHeaders(prior, messageId) };
   });
+  const { error } = await resend.batch.send(
+    outgoing.map((o) => ({ from: from(), to: [o.to], subject, text: n.text, headers: o.headers })),
+  );
   if (error) throw new Error(`notification failed: ${error.message}`);
-  return to;
+
+  if (n.threadId) {
+    const { error: logErr } = await db
+      .from("notifications")
+      .insert(outgoing.map((o) => ({ thread_id: n.threadId, member_id: o.memberId, message_id: o.messageId })));
+    if (logErr) console.error("notification sent but not logged; the next one starts a new conversation:", logErr);
+  }
+  return outgoing.map((o) => o.to);
 }
