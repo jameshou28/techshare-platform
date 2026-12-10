@@ -59,22 +59,25 @@ async function ThreadList({ searchParams }: { searchParams: Search }) {
 
   const href = (p: { view?: string; status?: string; label?: string }) =>
     `/inbox?${new URLSearchParams({ view, status, label, ...p })}`;
-  const pill = (active: boolean) => `tab ${active ? "tab-on" : ""}`;
+  // aria-current: the selected filter is announced, not only shown by color.
+  const pill = (active: boolean) => ({ className: `tab ${active ? "tab-on" : ""}`, "aria-current": active ? ("page" as const) : undefined });
 
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:gap-x-0 sm:divide-x sm:divide-ink/20 border-y border-ink/20 py-2">
-        <div className="flex gap-1 sm:px-4 sm:first:pl-0">
-          {VIEWS.map((v) => <Link key={v} href={href({ view: v })} className={pill(v === view)}>{v[0].toUpperCase() + v.slice(1)}</Link>)}
+        <div role="group" aria-label="Assigned to" className="flex gap-1 sm:px-4 sm:first:pl-0">
+          {VIEWS.map((v) => <Link key={v} href={href({ view: v })} {...pill(v === view)}>{v[0].toUpperCase() + v.slice(1)}</Link>)}
         </div>
-        <div className="flex gap-1 sm:px-4 sm:first:pl-0">
-          {STATUSES.map((s) => <Link key={s} href={href({ status: s })} className={pill(s === status)}>{s[0].toUpperCase() + s.slice(1)}</Link>)}
+        <div role="group" aria-label="Status" className="flex gap-1 sm:px-4 sm:first:pl-0">
+          {STATUSES.map((s) => (
+            <Link key={s} href={href({ status: s })} {...pill(s === status)}>{s === "any" ? "Any status" : s[0].toUpperCase() + s.slice(1)}</Link>
+          ))}
         </div>
         {(labels ?? []).length > 0 && (
-          <div className="flex flex-wrap items-center gap-1 sm:px-4">
-            <Link href={href({ label: "" })} className={pill(!label)}>Any label</Link>
+          <div role="group" aria-label="Label" className="flex flex-wrap items-center gap-1 sm:px-4">
+            <Link href={href({ label: "" })} {...pill(!label)}>Any label</Link>
             {(labels ?? []).map((l) => (
-              <Link key={l.id} href={href({ label: l.id })} className={pill(l.id === label)}>{l.name}</Link>
+              <Link key={l.id} href={href({ label: l.id })} {...pill(l.id === label)}>{l.name}</Link>
             ))}
           </div>
         )}
