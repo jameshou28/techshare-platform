@@ -30,14 +30,13 @@ async function Thread({ params }: { params: Params }) {
   const me = await requireMember();
   const supabase = await supabaseServer();
 
-  const { data: thread } = await supabase
-    .from("threads")
-    .select("id, subject, status, contacts(id, email, org_name, stage, opted_out, owner_id), thread_assignees(member_id), thread_labels(label_id)")
-    .eq("id", id)
-    .maybeSingle();
-  if (!thread) notFound();
-
-  const [{ data: messages }, { data: drafts }, { data: members }, { data: labels }, { data: viewers }] = await Promise.all([
+  // Everything is keyed on the id, so it all loads in one round trip; a thread RLS hides comes back null.
+  const [{ data: thread }, { data: messages }, { data: drafts }, { data: members }, { data: labels }, { data: viewers }] = await Promise.all([
+    supabase
+      .from("threads")
+      .select("id, subject, status, contacts(id, email, org_name, stage, opted_out, owner_id), thread_assignees(member_id), thread_labels(label_id)")
+      .eq("id", id)
+      .maybeSingle(),
     supabase
       .from("messages")
       .select("id, direction, from_addr, to_addrs, created_at, html, text, attachments, scan, scan_override_by, members!messages_sent_by_fkey(name, email), approver:members!messages_approved_by_fkey(name, email)")
@@ -53,6 +52,7 @@ async function Thread({ params }: { params: Params }) {
     supabase.from("labels").select("id, name, color, restricted").order("name"),
     supabase.rpc("thread_viewers", { t: id }),
   ]);
+  if (!thread) notFound();
 
   const contact = thread.contacts as unknown as {
     id: string; email: string; org_name: string | null; stage: string; opted_out: boolean; owner_id: string | null;

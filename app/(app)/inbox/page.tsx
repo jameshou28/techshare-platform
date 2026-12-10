@@ -29,8 +29,6 @@ async function ThreadList({ searchParams }: { searchParams: Search }) {
   const status = STATUSES.find((s) => s === sp.status) ?? "open";
   const me = await requireMember();
   const supabase = await supabaseServer();
-  const { data: labels } = await supabase.from("labels").select("id, name, color, restricted").order("name");
-  const label = (labels ?? []).find((l) => l.id === sp.label)?.id ?? "";
 
   let q = supabase
     .from("threads")
@@ -40,7 +38,12 @@ async function ThreadList({ searchParams }: { searchParams: Search }) {
     .limit(1, { referencedTable: "last" })
     .limit(200);
   if (status !== "any") q = q.eq("status", status);
-  const { data } = await q;
+  // One round trip for both: the label filter is applied in JS below, so threads don't wait for labels.
+  const [{ data: labels }, { data }] = await Promise.all([
+    supabase.from("labels").select("id, name, color, restricted").order("name"),
+    q,
+  ]);
+  const label = (labels ?? []).find((l) => l.id === sp.label)?.id ?? "";
 
   type Row = {
     id: string; subject: string; status: string; last_message_at: string;
