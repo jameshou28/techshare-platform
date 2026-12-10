@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin, requireMember } from "@/lib/auth";
 import { notifyAuthor } from "@/lib/notify";
 import { approveQueued } from "@/lib/outbound";
-import { supabaseServer } from "@/lib/supabase/server";
+import { check, supabaseServer } from "@/lib/supabase/server";
 
 // Every write goes through the signed-in client, so RLS (0005_send_approval.sql) is the real gate:
 // only admins review, and authors can only remove their own drafts.
@@ -24,13 +24,15 @@ export async function sendBack(formData: FormData) {
   const admin = await requireAdmin();
   const note = String(formData.get("note") ?? "").trim() || null;
   const db = await supabaseServer();
-  const { data: q } = await db
-    .from("outbox")
-    .update({ status: "rejected", reviewed_by: admin.id, review_note: note, error: null })
-    .eq("id", String(formData.get("id")))
-    .eq("status", "pending")
-    .select("thread_id, to_addr, subject, body, author:members!outbox_author_id_fkey(id, email)")
-    .maybeSingle();
+  const { data: q } = check(
+    await db
+      .from("outbox")
+      .update({ status: "rejected", reviewed_by: admin.id, review_note: note, error: null })
+      .eq("id", String(formData.get("id")))
+      .eq("status", "pending")
+      .select("thread_id, to_addr, subject, body, author:members!outbox_author_id_fkey(id, email)")
+      .maybeSingle(),
+  );
   if (q) {
     try {
       await notifyAuthor({

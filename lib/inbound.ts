@@ -24,6 +24,9 @@ const bare = (addr: string) => (addr.match(/<([^>]+)>/)?.[1] ?? addr).trim().toL
 const angle = (id: string) => (id.startsWith("<") ? id : `<${id}>`);
 
 // Saves one inbound email: contact, thread, message. Safe to call twice for the same email.
+// The message is saved last. Any earlier failure throws, the webhook answers 5xx and Resend retries.
+// A retry after the message is saved counts as a duplicate, so everything else (the opt-out above all)
+// must already be stored by then.
 export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachAddr: string): Promise<IngestResult> {
   // Mail to notify@ or any other address on the domain is dropped, so replies to notifications can't loop.
   const recipients = [...email.to, ...(email.cc ?? []), ...email.received_for].map(bare);
@@ -33,17 +36,26 @@ export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachA
   if (seen) return { skipped: "duplicate" };
 
   const from = bare(email.from);
-  await db.from("contacts").upsert({ email: from }, { onConflict: "email", ignoreDuplicates: true });
+  const { error: upErr } = await db.from("contacts").upsert({ email: from }, { onConflict: "email", ignoreDuplicates: true });
+  if (upErr) throw upErr;
   const { data: contact, error: cErr } = await db.from("contacts").select("id, stage").eq("email", from).single();
   if (cErr) throw cErr;
 
+  const now = new Date().toISOString();
+  const contactPatch: Record<string, unknown> = { updated_at: now };
+  if (isOptOut(email.text)) contactPatch.opted_out = true;
+  if (contact.stage === "new" || contact.stage === "contacted") contactPatch.stage = "replied";
+  const { error: pErr } = await db.from("contacts").update(contactPatch).eq("id", contact.id);
+  if (pErr) throw pErr;
+
   const refs = referencedIds(email.headers);
-  const [{ data: refRows }, { data: open }] = await Promise.all([
+  const [{ data: refRows, error: rErr }, { data: open, error: oErr }] = await Promise.all([
     refs.length
       ? db.from("messages").select("thread_id, message_id_header").in("message_id_header", refs)
-      : Promise.resolve({ data: [] as { thread_id: string; message_id_header: string }[] }),
+      : Promise.resolve({ data: [] as { thread_id: string; message_id_header: string }[], error: null }),
     db.from("threads").select("id, subject").eq("contact_id", contact.id).neq("status", "done"),
   ]);
+  if (rErr || oErr) throw rErr ?? oErr; // guessing wrong here would split the conversation
 
   let threadId = chooseThread(
     { refs, subject: email.subject },
@@ -54,9 +66,12 @@ export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachA
   );
   const newThread = !threadId;
   if (!threadId) {
-    const { data, error } = await db.from("threads").insert({ contact_id: contact.id, subject: email.subject }).select("id").single();
+    const { data, error } = await db.from("threads").insert({ contact_id: contact.id, subject: email.subject, last_message_at: now }).select("id").single();
     if (error) throw error;
     threadId = data.id as string;
+  } else {
+    const { error } = await db.from("threads").update({ status: "open", last_message_at: now }).eq("id", threadId);
+    if (error) throw error;
   }
 
   const { data: msg, error: mErr } = await db
@@ -78,13 +93,6 @@ export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachA
     .single();
   if (mErr?.code === "23505") return { skipped: "duplicate" }; // webhook retry raced us
   if (mErr) throw mErr;
-
-  await db.from("threads").update({ status: "open", last_message_at: new Date().toISOString() }).eq("id", threadId);
-
-  const contactPatch: Record<string, unknown> = { updated_at: new Date().toISOString() };
-  if (isOptOut(email.text)) contactPatch.opted_out = true;
-  if (contact.stage === "new" || contact.stage === "contacted") contactPatch.stage = "replied";
-  await db.from("contacts").update(contactPatch).eq("id", contact.id);
 
   return { threadId, messageId: msg.id as string, newThread, autoReply: isAutoReply(email.headers) };
 }
