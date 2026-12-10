@@ -159,7 +159,7 @@ async function queue(me: Member, d: Draft, scan: ScanResult): Promise<SendResult
   });
   if (error) return { ok: false, error: "Couldn't save it for approval. Try again." };
   try {
-    await notifyApprovers({ author: me.name || me.email, to: d.contact.email, subject: d.subject, threadId: d.threadId });
+    await notifyApprovers({ author: me.name || me.email, to: d.contact.email, subject: d.subject });
   } catch (e) {
     console.error(e); // it's queued and listed under Approvals either way
   }
