@@ -47,9 +47,9 @@ Mail runs on a **`mail.` subdomain**, so none of this touches the root domain's 
      ```bash
      npx supabase login
      npx supabase link --project-ref <project-ref>   # the ref is in the project URL
-     npx supabase db push                             # applies supabase/migrations/0001…0004
+     npx supabase db push                             # applies every file in supabase/migrations/
      ```
-   - **or by hand:** open **SQL Editor** and paste and run each file in `supabase/migrations/`, one at a time, in order: `0001_init.sql`, `0002_send_scan.sql`, `0003_labels.sql`, `0004_message_snippet.sql`.
+   - **or by hand:** open **SQL Editor** and paste and run each file in `supabase/migrations/`, one at a time, in order (`0001_init.sql`, `0002_send_scan.sql`, and so on through the highest number).
 3. **Project Settings → API Keys.** Copy these for step 7:
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
    - Publishable key (`sb_publishable_…`) → `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
@@ -167,6 +167,7 @@ Run through these in order:
 7. **Labels:** create a restricted label with nobody ticked and add it to a thread. A member can't see that thread in the inbox or open its link. Tick them and they can.
 8. **Opt-out:** reply `STOP` from Gmail. The contact shows as opted out and the reply box disappears.
 9. **Removed member:** deactivate a test member. They see nothing on their next request.
+10. **Approval:** on **Members**, set a test member's **Approval** to **Required**. As them, reply to a thread: the reply waits under **Outbox** and nothing reaches Gmail, and admins get an "Approval needed" email. As an admin, **Approve and send** it under **Approvals**: it arrives in Gmail and the thread shows "approved by". **Send back** another one with a note: the author gets the note and their text by email.
 
 ---
 
@@ -259,5 +260,6 @@ Don't run `npm run build` while `npm run dev` is running: they share `.next/` an
 
 - **People:** invite volunteers from **Members** using the exact email they'll sign in with. **Remove** cuts off access straight away.
 - **Labels:** an admin can hide sensitive threads with restricted labels.
+- **Approval:** set a member's **Approval** to **Required** (on **Members**, or when inviting them) and every email they write waits under **Approvals** until an admin sends it or sends it back. Good for new volunteers. Admins are emailed when something is waiting.
 - **Watch** Resend → **Logs / Metrics** for bounces and spam complaints. A high complaint rate can get the domain suspended.
 - **Rotate keys** if one leaks: in Resend, Supabase or Gemini, then update Vercel and redeploy.
