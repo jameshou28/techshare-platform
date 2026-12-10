@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { LabelChip, type Label } from "@/components/LabelChip";
+import { SubmitButton } from "@/components/SubmitButton";
 import { setAssignees, setThreadStatus, toggleThreadLabel, updateContact } from "../../manage-actions";
 
 const STATUSES = ["open", "waiting", "done"] as const;
@@ -54,13 +55,23 @@ export function ThreadControls(props: {
                 <input type="hidden" name="threadId" value={threadId} />
                 <input type="hidden" name="labelId" value={l.id} />
                 <input type="hidden" name="on" value={String(!on)} />
+                {/* Applied labels show as chips with ×, the others as dashed "+ name"; the state is in aria-pressed, not only color. */}
                 <button
                   disabled={!editable}
+                  aria-pressed={on}
                   title={on ? (editable ? `Remove ${l.name}` : "Only admins can remove restricted labels") : `Add ${l.name}`}
-                  className={on ? "" : "opacity-40 hover:opacity-100"}
+                  className="py-0.5"
                 >
-                  <LabelChip label={l} />
-                  {on && editable && <span className="ml-0.5 text-xs" aria-hidden>×</span>}
+                  {on ? (
+                    <>
+                      <LabelChip label={l} />
+                      {editable && <span className="ml-0.5 text-xs" aria-hidden>×</span>}
+                    </>
+                  ) : (
+                    <span className="rounded-full border border-dashed border-ink/60 px-2 py-0.5 text-xs font-semibold text-ink-2 hover:border-ink hover:text-ink">
+                      <span aria-hidden>+ </span>{l.name}
+                    </span>
+                  )}
                 </button>
               </form>
             );
@@ -81,7 +92,7 @@ export function ThreadControls(props: {
             </label>
           ))}
         </fieldset>
-        <button className="self-start btn btn-secondary">Save assignees</button>
+        <SubmitButton pendingText="Saving…" className="self-start btn btn-secondary">Save assignees</SubmitButton>
       </form>
 
       <form key={`${contact.stage}:${contact.owner_id}`} action={updateContact} className="flex flex-col gap-2">
@@ -99,7 +110,7 @@ export function ThreadControls(props: {
             {members.map((m) => <option key={m.id} value={m.id}>{label(m)}</option>)}
           </select>
         </label>
-        <button className="self-start btn btn-secondary">Save contact</button>
+        <SubmitButton pendingText="Saving…" className="self-start btn btn-secondary">Save contact</SubmitButton>
         <Link href={`/contacts/${contact.id}`} className="font-semibold text-sage-dark hover:underline">Contact details →</Link>
       </form>
     </aside>

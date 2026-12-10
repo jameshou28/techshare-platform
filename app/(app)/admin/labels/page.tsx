@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { requireAdmin } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { COLORS, LabelChip } from "@/components/LabelChip";
+import { SubmitButton } from "@/components/SubmitButton";
 import { createLabel, deleteLabel, saveLabelAccess } from "./actions";
 
 type Search = Promise<{ taken?: string }>;
@@ -55,7 +56,7 @@ async function Labels({ searchParams }: { searchParams: Search }) {
         <label className="flex items-center gap-1 pb-1.5 text-sm">
           <input type="checkbox" name="restricted" /> Restricted
         </label>
-        <button className="btn btn-primary">Create label</button>
+        <SubmitButton pendingText="Creating…" className="btn btn-primary">Create label</SubmitButton>
       </form>
 
       <ul className="flex flex-col gap-3">

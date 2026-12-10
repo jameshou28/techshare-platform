@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { requireMember } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
+import { SubmitButton } from "@/components/SubmitButton";
 import { resetNotifyEmail, startNotifyEmail } from "./actions";
 
 type Search = Promise<{ sent?: string; confirmed?: string; saved?: string; error?: string }>;
@@ -63,7 +64,7 @@ async function Notifications({ searchParams }: { searchParams: Search }) {
           Send them to another address
           <input name="email" type="email" required autoComplete="email" className="field w-72" placeholder="you@gmail.com" />
         </label>
-        <button className="btn btn-primary">Send confirmation link</button>
+        <SubmitButton pendingText="Sending…" className="btn btn-primary">Send confirmation link</SubmitButton>
       </form>
       {(personal || pending) && (
         <form action={resetNotifyEmail}>

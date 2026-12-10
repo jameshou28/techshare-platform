@@ -128,7 +128,7 @@ async function Thread({ params }: { params: Params }) {
                     </span>
                     <span className="text-muted"><LocalTime iso={d.created_at} /></span>
                   </div>
-                  <pre className="font-sans text-sm whitespace-pre-wrap">{d.body}</pre>
+                  <pre className="font-sans text-sm break-words whitespace-pre-wrap">{d.body}</pre>
                   {d.status === "rejected" && d.review_note && <p className="mt-3 text-sm">Note: {d.review_note}</p>}
                   <Link href="/outbox" className="mt-3 inline-block text-sm font-semibold text-sage-dark hover:underline">
                     {me.role === "admin" ? "Review in Approvals →" : "Open your outbox →"}

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { SubmitButton } from "@/components/SubmitButton";
 import { signInWithEmail, signInWithGoogle } from "./actions";
 
 const ERRORS: Record<string, string> = {
@@ -43,7 +44,7 @@ export default function LoginPage({ searchParams }: { searchParams: Params }) {
           Outreach,{" "}
           <span className="bg-sage-light px-2 text-ink">together.</span>
         </h1>
-        <p className="max-w-md text-ink-2">
+        <p className="max-w-md text-ink">
           The shared inbox for TechShare&apos;s outreach team. Invite only: ask a TechShare admin if you need access.
         </p>
       </section>
@@ -59,7 +60,7 @@ export default function LoginPage({ searchParams }: { searchParams: Params }) {
           </Suspense>
 
           <form action={signInWithGoogle}>
-            <button className="btn btn-primary w-full py-2.5">Sign in with Google</button>
+            <SubmitButton pendingText="Opening Google…" className="btn btn-primary w-full py-2.5">Sign in with Google</SubmitButton>
           </form>
 
           <div className="flex items-center gap-3 text-xs text-muted">
@@ -69,7 +70,7 @@ export default function LoginPage({ searchParams }: { searchParams: Params }) {
           <form action={signInWithEmail} className="flex flex-col gap-2">
             <label htmlFor="email" className="text-sm font-semibold">Email</label>
             <input id="email" name="email" type="email" required autoComplete="email" className="field" />
-            <button className="btn btn-secondary py-2">Email me a link</button>
+            <SubmitButton pendingText="Sending…" className="btn btn-secondary py-2">Email me a link</SubmitButton>
           </form>
         </div>
       </section>

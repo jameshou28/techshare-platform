@@ -5,6 +5,7 @@ import { requireMember } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { LocalTime } from "@/components/LocalTime";
 import { StatusChip } from "@/components/LabelChip";
+import { SubmitButton } from "@/components/SubmitButton";
 import { updateContact } from "../../manage-actions";
 
 const STAGES = ["new", "contacted", "replied", "meeting", "partner", "declined"] as const;
@@ -70,7 +71,7 @@ async function Contact({ params }: { params: Params }) {
           Notes
           <textarea name="notes" defaultValue={c.notes ?? ""} rows={4} className={field} />
         </label>
-        <button className="justify-self-start btn btn-primary">Save</button>
+        <SubmitButton pendingText="Saving…" className="justify-self-start btn btn-primary">Save</SubmitButton>
       </form>
 
       <section className="flex flex-col gap-2">

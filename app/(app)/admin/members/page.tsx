@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { requireAdmin } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
+import { SubmitButton } from "@/components/SubmitButton";
 import { inviteMember, setActive, setNeedsApproval, setRole } from "./actions";
 
 export default function MembersPage() {
@@ -45,59 +46,69 @@ async function Members() {
         <label className="flex items-center gap-1 pb-1.5 text-sm">
           <input type="checkbox" name="needsApproval" /> Needs approval to send
         </label>
-        <button className="btn btn-primary">Invite</button>
+        <SubmitButton pendingText="Inviting…" className="btn btn-primary">Invite</SubmitButton>
       </form>
       <p className="text-xs text-muted">
         Invited people sign in with Google or an email link using this exact address.
         With <strong>approval</strong> on, a member&apos;s emails wait under Approvals until an admin sends them. Admins never need approval.
       </p>
 
-      <table className="card w-full text-left text-sm [&_td]:px-4 [&_th]:px-4">
-        <thead className="border-b border-ink text-xs tracking-wider text-muted uppercase">
-          <tr><th className="py-2">Email</th><th>Name</th><th>Role</th><th>Approval</th><th>Status</th><th /></tr>
-        </thead>
-        <tbody>
-          {members?.map((m) => (
-            <tr key={m.id} className="border-b border-ink/15">
-              <td className="py-2">{m.email}</td>
-              <td>{m.name}</td>
-              <td>
-                {m.id === me.id ? <span className="capitalize">{m.role}</span> : (
-                  <form action={setRole}>
-                    <input type="hidden" name="id" value={m.id} />
-                    <input type="hidden" name="role" value={m.role === "admin" ? "member" : "admin"} />
-                    <button className="btn btn-secondary px-3 py-0.5 text-xs capitalize" title="Click to switch role">{m.role}</button>
-                  </form>
-                )}
-              </td>
-              <td>
-                {m.role === "admin" ? <span className="text-muted">—</span> : (
-                  <form action={setNeedsApproval}>
-                    <input type="hidden" name="id" value={m.id} />
-                    <input type="hidden" name="on" value={String(!m.needs_approval)} />
-                    <button
-                      className={`btn px-3 py-0.5 text-xs ${m.needs_approval ? "btn-primary" : "btn-secondary"}`}
-                      title={m.needs_approval ? "Click to let them send without approval" : "Click to require an admin's OK on their emails"}
-                    >
-                      {m.needs_approval ? "Required" : "Off"}
-                    </button>
-                  </form>
-                )}
-              </td>
-              <td>{!m.active ? "Removed" : m.user_id ? "Active" : "Invited"}</td>
-              <td className="text-right">
-                {m.id !== me.id && (
-                  <form action={setActive}>
-                    <input type="hidden" name="id" value={m.id} />
-                    <input type="hidden" name="active" value={String(!m.active)} />
-                    <button className={`font-semibold hover:underline ${m.active ? "text-red-700" : "text-sage-dark"}`}>{m.active ? "Remove" : "Restore"}</button>
-                  </form>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {/* overflow-x-auto: on a phone the table scrolls inside its card instead of widening the page */}
+      <div className="card overflow-x-auto">
+        <table className="w-full text-left text-sm whitespace-nowrap [&_td]:px-4 [&_th]:px-4">
+          <thead className="border-b border-ink text-xs tracking-wider text-muted uppercase">
+            <tr><th className="py-2">Email</th><th>Name</th><th>Role</th><th>Approval</th><th>Status</th><th /></tr>
+          </thead>
+          <tbody>
+            {members?.map((m) => (
+              <tr key={m.id} className="border-b border-ink/15">
+                <td className="py-2">{m.email}</td>
+                <td>{m.name}</td>
+                <td>
+                  {/* The button names the action; the current role is plain text next to it. */}
+                  <span className="flex items-center gap-2">
+                    <span className="capitalize">{m.role}</span>
+                    {m.id !== me.id && (
+                      <form action={setRole}>
+                        <input type="hidden" name="id" value={m.id} />
+                        <input type="hidden" name="role" value={m.role === "admin" ? "member" : "admin"} />
+                        <SubmitButton pendingText="Saving…" className="btn btn-secondary px-3 py-0.5 text-xs">
+                          {m.role === "admin" ? "Make member" : "Make admin"}
+                        </SubmitButton>
+                      </form>
+                    )}
+                  </span>
+                </td>
+                <td>
+                  {m.role === "admin" ? <span className="text-muted">—</span> : (
+                    <form action={setNeedsApproval}>
+                      <input type="hidden" name="id" value={m.id} />
+                      <input type="hidden" name="on" value={String(!m.needs_approval)} />
+                      <button
+                        aria-pressed={m.needs_approval}
+                        className={`btn px-3 py-0.5 text-xs ${m.needs_approval ? "btn-primary" : "btn-secondary"}`}
+                        title={m.needs_approval ? "Click to let them send without approval" : "Click to require an admin's OK on their emails"}
+                      >
+                        {m.needs_approval ? "Required" : "Not required"}
+                      </button>
+                    </form>
+                  )}
+                </td>
+                <td>{!m.active ? "Removed" : m.user_id ? "Active" : "Invited"}</td>
+                <td className="text-right">
+                  {m.id !== me.id && (
+                    <form action={setActive}>
+                      <input type="hidden" name="id" value={m.id} />
+                      <input type="hidden" name="active" value={String(!m.active)} />
+                      <button className={`font-semibold hover:underline ${m.active ? "text-red-700" : "text-sage-dark"}`}>{m.active ? "Remove" : "Restore"}</button>
+                    </form>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
