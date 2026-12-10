@@ -4,6 +4,7 @@
 // - Every request is appended to the log file as JSON.
 // - POST /emails: accepted (returns mock-N), except sends to *@fail.test, which are rejected.
 //   An Idempotency-Key repeats the first answer for the same body and is refused (409) for a different one, like Resend.
+// - POST /emails/batch: every email accepted.
 // - GET /emails/receiving/<id>: serves <fixtures-dir>/<id>.json, so a signed webhook can exercise the full inbound path.
 import http from "node:http";
 import fs from "node:fs";
@@ -31,6 +32,9 @@ http.createServer((req, res) => {
       const id = `mock-${run}-${++n}`; // unique across restarts, like Resend's ids
       if (key) idempotent.set(key, { body: b, id });
       return json(res, 200, { id });
+    }
+    if (req.method === "POST" && req.url === "/emails/batch") {
+      return json(res, 200, { data: JSON.parse(b).map(() => ({ id: `mock-${run}-${++n}` })) });
     }
     const m = req.url.match(/^\/emails\/receiving\/([\w-]+)$/);
     if (req.method === "GET" && m) {

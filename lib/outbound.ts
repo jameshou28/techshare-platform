@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Member } from "./auth.ts";
 import { resend } from "./resend.ts";
 import { normalizeNewlines, replySubject, textToHtml, threadingHeaders, withFooter } from "./compose.ts";
-import { notifyApprovers, notifyAuthor } from "./notify.ts";
+import { notifyApprovers, notifyAuthor, notifySent } from "./notify.ts";
 import { scanOutgoing } from "./scan.ts";
 import { decide, type ScanResult } from "./scan-rules.ts";
 import { supabaseAdmin } from "./supabase/server.ts";
@@ -60,7 +60,7 @@ export async function sendOutbound(
   }
 
   if (me.role !== "admin" && me.needs_approval) return queue(me, d, scan);
-  return deliver(db, d, { sentBy: me.id, approvedBy: null, scan, overrideBy: decision.override ? me.id : null });
+  return deliver(db, d, { sentBy: me.id, senderName: me.name || me.email, approvedBy: null, scan, overrideBy: decision.override ? me.id : null });
 }
 
 // An admin approves a queued email. It's sent with the author as sender and the admin as approver, then
@@ -82,8 +82,14 @@ export async function approveQueued(db: SupabaseClient, admin: Member, outboxId:
       : { kind: "new", to: q.to_addr, orgName: q.org_name, subject: q.subject, body: q.body },
   );
   const scan = q.scan as ScanResult;
+  const author = q.author as unknown as { name: string | null; email: string };
   const res = p.ok
-    ? await deliver(db, p.draft, { sentBy: q.author_id, approvedBy: admin.id, scan, overrideBy: scan.verdict === "ok" ? null : q.author_id }, q.id)
+    ? await deliver(
+        db,
+        p.draft,
+        { sentBy: q.author_id, senderName: author.name || author.email, approvedBy: admin.id, scan, overrideBy: scan.verdict === "ok" ? null : q.author_id },
+        q.id,
+      )
     : p;
   if (!res.ok) {
     await db.from("outbox").update({ error: res.error }).eq("id", q.id);
@@ -91,10 +97,9 @@ export async function approveQueued(db: SupabaseClient, admin: Member, outboxId:
   }
 
   await db.from("outbox").delete().eq("id", q.id);
-  const author = q.author as unknown as { name: string | null; email: string };
   try {
     await notifyAuthor({
-      authorEmail: author.email, approved: true, reviewer: admin.name || admin.email,
+      author: { id: q.author_id, email: author.email }, approved: true, reviewer: admin.name || admin.email,
       to: q.to_addr, subject: q.subject, note: null, body: q.body, threadId: res.threadId,
     });
   } catch (e) {
@@ -143,8 +148,7 @@ async function prepare(db: SupabaseClient, input: SendInput): Promise<{ ok: true
 // The service-role client writes the draft: members can't insert into outbox themselves
 // (0005_send_approval.sql), so the scan stored with a draft is always the one this server ran.
 async function queue(me: Member, d: Draft, scan: ScanResult): Promise<SendResult> {
-  const admin = supabaseAdmin();
-  const { error } = await admin.from("outbox").insert({
+  const { error } = await supabaseAdmin().from("outbox").insert({
     author_id: me.id,
     thread_id: d.threadId,
     to_addr: d.contact.email,
@@ -155,14 +159,14 @@ async function queue(me: Member, d: Draft, scan: ScanResult): Promise<SendResult
   });
   if (error) return { ok: false, error: "Couldn't save it for approval. Try again." };
   try {
-    await notifyApprovers(admin, { author: me.name || me.email, to: d.contact.email, subject: d.subject });
+    await notifyApprovers({ author: me.name || me.email, to: d.contact.email, subject: d.subject, threadId: d.threadId });
   } catch (e) {
     console.error(e); // it's queued and listed under Approvals either way
   }
   return { ok: true, queued: true, threadId: d.threadId };
 }
 
-type Who = { sentBy: string; approvedBy: string | null; scan: ScanResult; overrideBy: string | null };
+type Who = { sentBy: string; senderName: string; approvedBy: string | null; scan: ScanResult; overrideBy: string | null };
 const DUPLICATE = "23505"; // Postgres unique_violation
 
 // Sends a prepared email and records it. Nothing is saved unless Resend accepted it.
@@ -233,5 +237,10 @@ async function deliver(db: SupabaseClient, d: Draft, who: Who, outboxId?: string
   await db.from("threads").update({ status: "waiting", last_message_at: now }).eq("id", threadId);
   if (contact.stage === "new") await db.from("contacts").update({ stage: "contacted", updated_at: now }).eq("id", contact.id);
 
+  try {
+    await notifySent(threadId, { by: [who.sentBy, who.approvedBy], byName: who.senderName, to: contact.email, body: d.body });
+  } catch (e) {
+    console.error(e); // the email is out and recorded; a missed heads-up isn't worth failing the send
+  }
   return { ok: true, queued: false, threadId };
 }

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireMember } from "@/lib/auth";
+import { notifyAssigned } from "@/lib/notify";
 import { supabaseServer } from "@/lib/supabase/server";
 
 // Writes run as the signed-in member, so RLS still decides what's allowed.
@@ -22,7 +23,7 @@ export async function setThreadStatus(formData: FormData) {
 
 // Replaces the thread's assignee set with the checked members.
 export async function setAssignees(formData: FormData) {
-  await requireMember();
+  const me = await requireMember();
   const id = String(formData.get("threadId"));
   const want = new Set(formData.getAll("memberId").map(String));
   const db = await supabaseServer();
@@ -32,9 +33,16 @@ export async function setAssignees(formData: FormData) {
   const add = [...want].filter((m) => !have.has(m));
   const remove = [...have].filter((m) => !want.has(m));
 
-  if (add.length) await db.from("thread_assignees").insert(add.map((member_id) => ({ thread_id: id, member_id })));
+  const added = add.length > 0 && !(await db.from("thread_assignees").insert(add.map((member_id) => ({ thread_id: id, member_id })))).error;
   if (remove.length) await db.from("thread_assignees").delete().eq("thread_id", id).in("member_id", remove);
   revalidatePath(`/threads/${id}`);
+  if (added) {
+    try {
+      await notifyAssigned(id, add, { id: me.id, name: me.name || me.email });
+    } catch (e) {
+      console.error(e); // they're assigned either way; the inbox shows it
+    }
+  }
 }
 
 export async function updateContact(formData: FormData) {
