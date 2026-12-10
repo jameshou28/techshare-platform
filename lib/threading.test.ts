@@ -31,3 +31,10 @@ test("opt-out and auto-reply detection", () => {
   assert.equal(isAutoReply({ "Auto-Submitted": "no" }), false);
   assert.equal(isAutoReply(null), false);
 });
+
+test("referenced ids are capped, keeping the nearest ancestors", () => {
+  const refs = Array.from({ length: 30 }, (_, i) => `<m${i}@x>`).join(" ");
+  const ids = referencedIds({ References: refs });
+  assert.equal(ids.length, 20);
+  assert.equal(ids[0], "<m29@x>");
+});
