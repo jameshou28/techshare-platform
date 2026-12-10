@@ -140,4 +140,11 @@ await assert.rejects(asUser(volUid, () => sent(volId, adminId)), "members can't 
 await assert.rejects(asUser(volUid, () => sent(volId, null, "in")), "members can't fake received mail");
 await asUser(adminUid, () => sent(volId, adminId)); // an admin approving records the author as sender
 
+// Approval claim: one atomic pending -> sending; send back only touches pending drafts
+const claimable = await queue(volId, open);
+const claim = () => asUser(adminUid, () => db.query(`update outbox set status='sending', claimed_at=now() where id=$1 and status='pending'`, [claimable]));
+assert.equal((await claim()).affectedRows, 1, "the first approval claims the draft");
+assert.equal((await claim()).affectedRows, 0, "a second approval can't claim it again");
+assert.equal((await asUser(adminUid, () => db.query(`update outbox set status='rejected' where id=$1 and status='pending'`, [claimable]))).affectedRows, 0, "send back can't touch a draft being sent");
+
 test("migrations + RLS + auth hook", () => {}); // assertions above run at import; any failure fails this file
