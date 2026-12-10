@@ -27,11 +27,10 @@ export const threadSubject = (subject: string) => `[TechShare] ${subject.trim() 
 // Tokens in confirmation links are stored hashed, so a database read can't confirm someone else's address.
 export const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
-// First ~200 characters of the message as plain text. HTML-only emails get their tags stripped;
-// the result only ever goes into a plain-text email, never into HTML.
-export function snippet(text: string | null, html: string | null, max = 200): string {
-  const raw = text ?? (html ?? "").replace(/<(style|script)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ");
-  const flat = raw.replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+// First ~200 characters of a plain-text body (what a teammate wrote). Inbound mail uses the stored
+// messages.snippet instead (0004_message_snippet.sql), which already handles HTML-only emails.
+export function snippet(text: string, max = 200): string {
+  const flat = text.replace(/\s+/g, " ").trim();
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 }
 

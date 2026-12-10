@@ -16,15 +16,19 @@ const from = () => `TechShare Inbox <notify@${process.env.MAIL_DOMAIN}>`;
 const threadUrl = (id: string) => `${process.env.APP_URL}/threads/${id}`;
 
 // New mail from outside (webhook): the thread's assignees, else the contact's owner, else every admin.
+// The preview is the message's stored snippet, the same one the inbox shows.
 export async function notifyNewMessage(
   db: SupabaseClient,
-  msg: { threadId: string; from: string; text: string | null; html: string | null },
+  msg: { threadId: string; messageId: string; from: string },
 ): Promise<string[]> {
-  const people = await threadPeople(db, msg.threadId);
+  const [people, { data: saved }] = await Promise.all([
+    threadPeople(db, msg.threadId),
+    db.from("messages").select("snippet").eq("id", msg.messageId).maybeSingle(),
+  ]);
   if (!people) return [];
   return notifyMembers(db, pickRecipients({ ...people, adminsIfNobody: true }), {
     threadId: msg.threadId,
-    text: updateText({ headline: `New reply from ${msg.from}`, snippet: snippet(msg.text, msg.html), url: threadUrl(msg.threadId) }),
+    text: updateText({ headline: `New reply from ${msg.from}`, snippet: (saved?.snippet as string | null) ?? "", url: threadUrl(msg.threadId) }),
   });
 }
 
@@ -35,7 +39,7 @@ export async function notifySent(threadId: string, p: { by: (string | null)[]; b
   if (!people) return [];
   return notifyMembers(db, pickRecipients({ ...people, exclude: p.by }), {
     threadId,
-    text: updateText({ headline: `${p.byName} emailed ${p.to}`, snippet: snippet(p.body, null), url: threadUrl(threadId) }),
+    text: updateText({ headline: `${p.byName} emailed ${p.to}`, snippet: snippet(p.body), url: threadUrl(threadId) }),
   });
 }
 
@@ -51,12 +55,13 @@ export async function notifyAssigned(threadId: string, memberIds: string[], by: 
   });
 }
 
-// A member's email is waiting for approval: tell every active admin.
-export async function notifyApprovers(p: { author: string; to: string; subject: string; threadId: string | null }): Promise<string[]> {
+// A member's email is waiting for approval: tell every active admin. Its own email, not part of the
+// thread's conversation, so "Approval needed" shows in the subject line.
+export async function notifyApprovers(p: { author: string; to: string; subject: string }): Promise<string[]> {
   const db = supabaseAdmin();
   const { data: admins } = await db.from("members").select("id, email").eq("role", "admin").eq("active", true);
   return notifyMembers(db, admins ?? [], {
-    threadId: p.threadId,
+    threadId: null,
     subject: `Approval needed: ${p.subject || "(no subject)"}`,
     text: approvalRequestText({ ...p, url: `${process.env.APP_URL}/outbox` }),
   });

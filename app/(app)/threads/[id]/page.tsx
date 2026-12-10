@@ -143,7 +143,11 @@ async function Thread({ params }: { params: Params }) {
           <section className="card p-5">
             <h2 className="mb-3 font-display text-lg font-bold">Reply to {contact?.email}</h2>
             {needsApproval && <p className="mb-3 text-sm text-muted">An admin checks your emails before they&apos;re sent.</p>}
-            <SendForm action={replyAction} submitLabel={needsApproval ? "Send for approval" : "Send reply"}>
+            <SendForm
+              action={replyAction}
+              submitLabel={needsApproval ? "Send for approval" : "Send reply"}
+              pendingLabel={needsApproval ? "Checking…" : undefined}
+            >
               <input type="hidden" name="threadId" value={thread.id} />
               <textarea name="body" required rows={6} aria-label="Reply" className="field" />
             </SendForm>

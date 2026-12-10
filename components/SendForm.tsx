@@ -20,10 +20,12 @@ export function SendForm({
   action,
   children,
   submitLabel = "Send",
+  pendingLabel = "Checking and sending…",
 }: {
   action: (state: FormState, formData: FormData) => Promise<FormState>;
   children: React.ReactNode;
   submitLabel?: string;
+  pendingLabel?: string;
 }) {
   const [state, dispatch, pending] = useActionState(action, {});
   const ref = useRef<HTMLFormElement>(null);
@@ -75,7 +77,7 @@ export function SendForm({
       )}
 
       <button disabled={pending} className="self-start btn btn-primary">
-        {pending ? "Checking and sending…" : submitLabel}
+        {pending ? pendingLabel : submitLabel}
       </button>
     </form>
   );

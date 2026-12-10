@@ -37,10 +37,10 @@ test("confirmation tokens are hashed", () => {
   assert.match(confirmAddressText({ name: "Ana", url: "https://app/auth/confirm-email?token=t" }), /^Ana asked .*\n\nConfirm it: https:\/\/app\/auth\/confirm-email\?token=t\n/);
 });
 
-test("snippet strips HTML, collapses whitespace, truncates", () => {
-  assert.equal(snippet(null, "<style>p{}</style><p>Hi&nbsp;there</p>\n<p>  team </p>"), "Hi there team");
-  assert.equal(snippet("x".repeat(300), null).length, 200);
-  assert.equal(snippet("plain wins", "<b>html</b>"), "plain wins");
+test("snippet collapses whitespace and truncates", () => {
+  assert.equal(snippet("  Hi\n\n there  team "), "Hi there team");
+  assert.equal(snippet("x".repeat(300)).length, 200);
+  assert.match(snippet("x".repeat(300)), /…$/);
 });
 
 test("update text has the headline, snippet and link", () => {

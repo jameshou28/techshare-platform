@@ -25,7 +25,7 @@ const contentToken = (subject: string, body: string) =>
 // A checked email, ready to scan and send. contact.id is null for a brand-new contact:
 // that row is only created once Resend accepts the email.
 type Draft = {
-  contact: { id: string | null; email: string; stage: string; opted_out: boolean };
+  contact: { id: string | null; email: string; stage: string; opted_out: boolean; org_name: string | null };
   threadId: string | null;
   orgName: string | null;
   subject: string;
@@ -127,7 +127,7 @@ async function prepare(db: SupabaseClient, input: SendInput): Promise<{ ok: true
   if (input.kind === "reply") {
     const { data: thread } = await db
       .from("threads")
-      .select("id, subject, contacts(id, email, stage, opted_out)")
+      .select("id, subject, contacts(id, email, stage, opted_out, org_name)")
       .eq("id", input.threadId)
       .maybeSingle();
     if (!thread?.contacts) return { ok: false, error: "Thread not found." };
@@ -144,8 +144,8 @@ async function prepare(db: SupabaseClient, input: SendInput): Promise<{ ok: true
     subject = input.subject.trim();
     if (!subject) return { ok: false, error: "Add a subject." };
     const email = input.to.trim().toLowerCase();
-    const { data } = await db.from("contacts").select("id, email, stage, opted_out").eq("email", email).maybeSingle();
-    contact = data ?? { id: null, email, stage: "new", opted_out: false };
+    const { data } = await db.from("contacts").select("id, email, stage, opted_out, org_name").eq("email", email).maybeSingle();
+    contact = data ?? { id: null, email, stage: "new", opted_out: false, org_name: null };
   }
 
   if (contact.opted_out) return { ok: false, error: `${contact.email} opted out. Don't email them.` };
@@ -166,7 +166,7 @@ async function queue(me: Member, d: Draft, scan: ScanResult): Promise<SendResult
   });
   if (error) return { ok: false, error: "Couldn't save it for approval. Try again." };
   try {
-    await notifyApprovers({ author: me.name || me.email, to: d.contact.email, subject: d.subject, threadId: d.threadId });
+    await notifyApprovers({ author: me.name || me.email, to: d.contact.email, subject: d.subject });
   } catch (e) {
     console.error(e); // it's queued and listed under Approvals either way
   }
@@ -198,7 +198,7 @@ async function deliver(db: SupabaseClient, d: Draft, who: Who, outboxId?: string
   if (sendErr?.name === "concurrent_idempotent_requests") return { ok: false, error: "Another admin is sending this right now." };
   if (sendErr || !sent) return { ok: false, error: `Email not sent: ${sendErr?.message ?? "unknown error"}` };
 
-  // From here the email is out; record it even if one step fails, and surface what failed.
+  // From here the email is out. A failed save stops here and tells the sender, who can check the Resend log.
   const now = new Date().toISOString();
   const contact = { ...d.contact };
   let threadId = d.threadId;
@@ -242,7 +242,11 @@ async function deliver(db: SupabaseClient, d: Draft, who: Who, outboxId?: string
   if (msgErr) return { ok: false, error: "Email sent, but saving it failed. Check the Resend log." };
 
   await db.from("threads").update({ status: "waiting", last_message_at: now }).eq("id", threadId);
-  if (contact.stage === "new") await db.from("contacts").update({ stage: "contacted", updated_at: now }).eq("id", contact.id);
+  // Best-effort pipeline touches; the email is already out and recorded.
+  const contactPatch: Record<string, string> = {};
+  if (contact.stage === "new") contactPatch.stage = "contacted";
+  if (d.orgName && !contact.org_name) contactPatch.org_name = d.orgName; // compose to a known contact with no org yet
+  if (Object.keys(contactPatch).length) await db.from("contacts").update({ ...contactPatch, updated_at: now }).eq("id", contact.id);
 
   try {
     await notifySent(threadId, { by: [who.sentBy, who.approvedBy], byName: who.senderName, to: contact.email, body: d.body });

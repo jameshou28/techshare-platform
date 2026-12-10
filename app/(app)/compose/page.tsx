@@ -23,7 +23,11 @@ async function ComposeForm() {
   const me = await requireMember();
   const needsApproval = me.role !== "admin" && me.needs_approval;
   return (
-    <SendForm action={composeAction} submitLabel={needsApproval ? "Send for approval" : "Send"}>
+    <SendForm
+      action={composeAction}
+      submitLabel={needsApproval ? "Send for approval" : "Send"}
+      pendingLabel={needsApproval ? "Checking…" : undefined}
+    >
       <label className="flex flex-col gap-1 text-sm font-semibold">
         To
         <input name="to" type="email" required className="field" placeholder="name@org.org" />
