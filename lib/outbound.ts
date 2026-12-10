@@ -6,13 +6,14 @@ import { normalizeNewlines, replySubject, textToHtml, threadingHeaders, withFoot
 import { notifyApprovers, notifyAuthor, notifyLater, notifySent } from "./notify.ts";
 import { scanOutgoing } from "./scan.ts";
 import { decide, type ScanResult } from "./scan-rules.ts";
-import { supabaseAdmin } from "./supabase/server.ts";
+import { check, supabaseAdmin } from "./supabase/server.ts";
 
 export type SendInput =
   | { kind: "reply"; threadId: string; body: string }
   | { kind: "new"; to: string; orgName: string | null; subject: string; body: string };
 
-type Fail = { ok: false; error: string; scan?: ScanResult; needs?: "confirm" | "admin"; confirmToken?: string };
+// sent: the email went out even though something after it failed, so it must not be offered again.
+type Fail = { ok: false; error: string; scan?: ScanResult; needs?: "confirm" | "admin"; confirmToken?: string; sent?: boolean };
 export type SendResult =
   | { ok: true; queued: false; threadId: string }
   | { ok: true; queued: true; threadId: string | null } // waiting for an admin
@@ -60,50 +61,65 @@ export async function sendOutbound(
   }
 
   if (me.role !== "admin" && me.needs_approval) return queue(me, d, scan);
-  return deliver(db, d, { sentBy: me.id, senderName: me.name || me.email, approvedBy: null, scan, overrideBy: decision.override ? me.id : null });
+  return deliver(d, { sentBy: me.id, senderName: me.name || me.email, approvedBy: null, scan, overrideBy: decision.override ? me.id : null });
 }
 
 // An approval holds its claim this long. Past it, the attempt is assumed to have died mid-send and another may take
 // over; that's safe because Resend keeps the idempotency key for 24 hours, so the email still goes out once.
 const CLAIM_MS = 2 * 60 * 1000;
 
-// An admin approves a queued email. It's sent with the author as sender and the admin as approver, then
-// removed from the outbox. `db` is the admin's own client. A failure is saved on the draft for the page to show.
+// An admin approves a queued email. It's sent exactly as reviewed (same recipient), with the author as sender and
+// the admin as approver, then removed from the outbox. `db` is the admin's own client. A failure is saved on the
+// draft for the page to show.
 export async function approveQueued(db: SupabaseClient, admin: Member, outboxId: string): Promise<void> {
   // One atomic claim: while it's 'sending', send back / withdraw (pending-only) and other approvals leave it alone.
+  const claimedAt = new Date().toISOString();
   const stale = new Date(Date.now() - CLAIM_MS).toISOString();
-  const { data: q } = await db
-    .from("outbox")
-    .update({ status: "sending", claimed_at: new Date().toISOString(), error: null })
-    .eq("id", outboxId)
-    .or(`status.eq.pending,and(status.eq.sending,claimed_at.lt."${stale}")`)
-    .select("id, author_id, thread_id, to_addr, org_name, subject, body, scan, author:members!outbox_author_id_fkey(name, email)")
-    .maybeSingle();
+  const { data: q } = check(
+    await db
+      .from("outbox")
+      .update({ status: "sending", claimed_at: claimedAt, error: null })
+      .eq("id", outboxId)
+      .or(`status.eq.pending,and(status.eq.sending,claimed_at.lt."${stale}")`)
+      .select("id, author_id, thread_id, to_addr, org_name, subject, body, scan, author:members!outbox_author_id_fkey(name, email, active)")
+      .maybeSingle(),
+  );
   if (!q) return; // already sent, being sent, withdrawn or sent back
 
-  // Checked again now: the contact may have opted out, or the thread been hidden, since it was written.
+  // Only this attempt may release its claim. A draft whose email already went out stays 'sending', so it
+  // can't be sent back or withdrawn; retrying replays the same idempotency key.
+  const release = async (error: string, sent = false) => {
+    await db.from("outbox").update(sent ? { error } : { status: "pending", claimed_at: null, error }).eq("id", q.id).eq("claimed_at", claimedAt);
+  };
+
+  const author = q.author as unknown as { name: string | null; email: string; active: boolean };
+  if (!author.active) return release("The author's access was removed. Send it back instead.");
+  if (q.thread_id) {
+    const { data: canSee } = await db.rpc("member_can_see", { t: q.thread_id, m: q.author_id });
+    if (!canSee) return release("The author can no longer see this thread. Send it back instead.");
+  }
+
+  // Checked again now: the contact may have opted out since it was written.
   const p = await prepare(
     db,
     q.thread_id
       ? { kind: "reply", threadId: q.thread_id, body: q.body }
       : { kind: "new", to: q.to_addr, orgName: q.org_name, subject: q.subject, body: q.body },
   );
+  if (p.ok && p.draft.contact.email !== q.to_addr) {
+    return release(`This thread's contact is now ${p.draft.contact.email}, not ${q.to_addr} as written. Send it back instead.`);
+  }
   const scan = q.scan as ScanResult;
-  const author = q.author as unknown as { name: string | null; email: string };
   const res = p.ok
     ? await deliver(
-        db,
         p.draft,
         { sentBy: q.author_id, senderName: author.name || author.email, approvedBy: admin.id, scan, overrideBy: scan.verdict === "ok" ? null : q.author_id },
         q.id,
       )
     : p;
-  if (!res.ok) {
-    await db.from("outbox").update({ status: "pending", claimed_at: null, error: res.error }).eq("id", q.id);
-    return;
-  }
+  if (!res.ok) return release(res.error, res.sent);
 
-  await db.from("outbox").delete().eq("id", q.id);
+  check(await db.from("outbox").delete().eq("id", q.id));
   notifyLater(() => notifyAuthor({
     author: { id: q.author_id, email: author.email }, approved: true, reviewer: admin.name || admin.email,
     to: q.to_addr, subject: q.subject, note: null, body: q.body, threadId: res.threadId,
@@ -169,10 +185,12 @@ type Who = { sentBy: string; senderName: string; approvedBy: string | null; scan
 const DUPLICATE = "23505"; // Postgres unique_violation
 
 // Sends a prepared email and records it. Nothing is saved unless Resend accepted it.
+// Recording uses the service role: the caller's own client already decided visibility in prepare(), and
+// members can't write messages, contacts or threads directly (0009_security_review.sql).
 // `outboxId` (approvals only) makes approving twice, or two admins at once, harmless: Resend sends one email
 // per idempotency key and returns the same id again, and the new thread reuses the outbox id, so a second
 // attempt hits a duplicate key on the thread and the message instead of recording the email twice.
-async function deliver(db: SupabaseClient, d: Draft, who: Who, outboxId?: string): Promise<SendResult> {
+async function deliver(d: Draft, who: Who, outboxId?: string): Promise<SendResult> {
   const ownId = `<${outboxId ?? crypto.randomUUID()}@${process.env.MAIL_DOMAIN}>`;
   const text = withFooter(d.body, process.env.ORG_MAILING_ADDRESS!);
 
@@ -188,19 +206,23 @@ async function deliver(db: SupabaseClient, d: Draft, who: Who, outboxId?: string
     outboxId ? { idempotencyKey: `outbox/${outboxId}` } : undefined,
   );
   if (sendErr?.name === "concurrent_idempotent_requests") return { ok: false, error: "Another admin is sending this right now." };
+  // Same key, different email (the thread changed between attempts): the first attempt already went out.
+  if (sendErr?.name === "invalid_idempotent_request") {
+    return { ok: false, sent: true, error: "This was already sent once. Check the Resend log before doing anything else." };
+  }
   if (sendErr || !sent) return { ok: false, error: `Email not sent: ${sendErr?.message ?? "unknown error"}` };
 
   // From here the email is out. A failed save stops here and tells the sender, who can check the Resend log.
+  const failed = (what: string): Fail => ({ ok: false, sent: true, error: `Email sent, but saving ${what} failed. Check the Resend log.` });
+  const db = supabaseAdmin();
   const now = new Date().toISOString();
   const contact = { ...d.contact };
   let threadId = d.threadId;
   if (!contact.id) {
-    const { data, error } = await db
-      .from("contacts")
-      .upsert({ email: contact.email, org_name: d.orgName }, { onConflict: "email" })
-      .select("id")
-      .single();
-    if (error || !data) return { ok: false, error: "Email sent, but saving the contact failed. Check the Resend log." };
+    // ignoreDuplicates: a contact created meanwhile keeps its own details
+    const ins = await db.from("contacts").upsert({ email: contact.email, org_name: d.orgName }, { onConflict: "email", ignoreDuplicates: true });
+    const { data } = ins.error ? { data: null } : await db.from("contacts").select("id").eq("email", contact.email).maybeSingle();
+    if (!data) return failed("the contact");
     contact.id = data.id as string;
   }
   if (!threadId) {
@@ -209,8 +231,12 @@ async function deliver(db: SupabaseClient, d: Draft, who: Who, outboxId?: string
       .insert({ id: outboxId, contact_id: contact.id, subject: d.subject, status: "waiting", last_message_at: now })
       .select("id")
       .single();
-    if (outboxId && error?.code === DUPLICATE) threadId = outboxId; // recorded by an earlier attempt
-    else if (error || !data) return { ok: false, error: "Email sent, but saving the thread failed. Check the Resend log." };
+    if (outboxId && error?.code === DUPLICATE) {
+      // Recorded by an earlier attempt of this approval, so it must be the same contact's thread.
+      const { data: earlier } = await db.from("threads").select("contact_id").eq("id", outboxId).maybeSingle();
+      if (earlier?.contact_id !== contact.id) return failed("the thread");
+      threadId = outboxId;
+    } else if (error || !data) return failed("the thread");
     else threadId = data.id as string;
   }
 
@@ -231,7 +257,7 @@ async function deliver(db: SupabaseClient, d: Draft, who: Who, outboxId?: string
     scan_override_by: who.overrideBy,
   });
   if (outboxId && msgErr?.code === DUPLICATE) return { ok: true, queued: false, threadId }; // same Resend id: already recorded
-  if (msgErr) return { ok: false, error: "Email sent, but saving it failed. Check the Resend log." };
+  if (msgErr) return failed("it");
 
   await db.from("threads").update({ status: "waiting", last_message_at: now }).eq("id", threadId);
   // Best-effort pipeline touches; the email is already out and recorded.

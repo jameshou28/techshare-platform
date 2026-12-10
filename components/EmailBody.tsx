@@ -1,9 +1,11 @@
 // Displays untrusted email HTML. Two layers keep it inert:
 // - sandbox with no allow-scripts / allow-same-origin / allow-forms: no JS, no access to our cookies or page, no form posts
-// The email's own <meta> tags are dropped: a <meta http-equiv="refresh"> blanks the email in Chromium (and could
-// navigate the frame elsewhere in browsers that allow it). Seen with a test email on 2026-12-10.
 // - a CSP inside the document: no scripts, frames, fetches or fonts; only images and inline styles
+// The email's own <meta> tags are also dropped (stripMeta): a <meta http-equiv="refresh"> blanks the email in
+// Chromium, and could navigate the frame elsewhere in browsers that allow it.
 // ponytail: no DOMPurify. The sandbox + CSP are native and cover script execution; add a sanitizer if we ever render email HTML outside an iframe.
+import { stripMeta } from "@/lib/threading";
+
 const CSP = "default-src 'none'; img-src https: data: cid:; style-src 'unsafe-inline'";
 
 export function EmailBody({ html, text }: { html: string | null; text: string | null }) {
@@ -14,7 +16,7 @@ export function EmailBody({ html, text }: { html: string | null; text: string | 
 <meta http-equiv="Content-Security-Policy" content="${CSP}">
 <base target="_blank">
 <style>body{font-family:system-ui,sans-serif;font-size:14px;margin:0;word-break:break-word}img{max-width:100%;height:auto}</style>
-</head><body>${html.replace(/<meta\b[^>]*>/gi, "")}</body></html>`;
+</head><body>${stripMeta(html)}</body></html>`;
 
   return (
     <iframe

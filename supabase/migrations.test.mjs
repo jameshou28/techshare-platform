@@ -9,7 +9,7 @@ const dir = new URL("./migrations/", import.meta.url);
 await db.exec(`
   create role authenticated; create role anon; create role supabase_auth_admin; create role service_role;
   create schema auth;
-  create table auth.users (id uuid primary key default gen_random_uuid(), email text);
+  create table auth.users (id uuid primary key default gen_random_uuid(), email text, encrypted_password text, email_confirmed_at timestamptz);
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
   grant usage on schema auth to authenticated;
@@ -42,7 +42,8 @@ const adminUid = await mk("admin@x.org"), volUid = await mk("VOL@x.org"), goneUi
 assert.equal((await one(`select user_id from members where email='vol@x.org'`)).user_id, volUid, "member linked on signup");
 
 // RLS
-await asUser(volUid, () => db.query(`insert into contacts (email) values ('org@a.com')`));
+await db.query(`insert into contacts (email) values ('org@a.com')`); // the server creates contacts (service role)
+await assert.rejects(asUser(volUid, () => db.query(`insert into contacts (email) values ('own@a.com')`)), "members can't create contacts directly");
 assert.equal((await asUser(volUid, () => one(`select count(*)::int n from contacts`))).n, 1, "member reads");
 assert.equal((await asUser(strangerUid, () => one(`select count(*)::int n from contacts`))).n, 0, "non-member sees nothing");
 assert.equal((await asUser(goneUid, () => one(`select count(*)::int n from contacts`))).n, 0, "deactivated sees nothing");
@@ -132,15 +133,15 @@ assert.equal((await vol(`delete from contacts`)).affectedRows, 0, "members can't
 await db.query(`update contacts set opted_out = true where id=$1`, [contact]);
 await assert.rejects(vol(`update contacts set opted_out = false where id=$1`, [contact]), "members can't undo an opt-out");
 assert.equal((await vol(`update contacts set stage='meeting', notes='n', updated_at=now() where id=$1`, [contact])).affectedRows, 1, "members still edit the pipeline");
-await vol(`insert into contacts (email, org_name) values ('up@a.com', 'A') on conflict (email) do update set email = excluded.email, org_name = excluded.org_name`);
-await vol(`insert into contacts (email, org_name) values ('up@a.com', 'B') on conflict (email) do update set email = excluded.email, org_name = excluded.org_name`);
-assert.equal((await one(`select org_name from contacts where email='up@a.com'`)).org_name, "B", "compose's contact upsert still works");
+await assert.rejects(vol(`update contacts set email = 'renamed@a.com' where id = $1`, [contact]), "members can't rename a contact out from under its opt-out");
+await assert.rejects(vol(`update threads set contact_id = $1 where id = $2`, [contact, open]), "members can't move a thread to another contact");
+assert.equal((await vol(`update threads set status = 'done' where id = $1`, [open])).affectedRows, 1, "members still set a thread's status");
+await assert.rejects(vol(`insert into threads (contact_id) values ($1)`, [contact]), "members can't create threads directly");
 const sent = (sentBy, approvedBy, direction = "out") => db.query(`insert into messages (thread_id, direction, from_addr, sent_by, approved_by) values ($1, $2, 'outreach@x', $3, $4)`, [open, direction, sentBy, approvedBy]);
-await asUser(volUid, () => sent(volId, null)); // members record what they sent
-await assert.rejects(asUser(volUid, () => sent(newId, null)), "can't record mail as someone else");
-await assert.rejects(asUser(volUid, () => sent(volId, adminId)), "members can't mark mail approved");
+// The server records sent mail (service role); nobody can insert a message through the API.
+await assert.rejects(asUser(volUid, () => sent(volId, null)), "members can't record mail, even their own");
 await assert.rejects(asUser(volUid, () => sent(volId, null, "in")), "members can't fake received mail");
-await asUser(adminUid, () => sent(volId, adminId)); // an admin approving records the author as sender
+await assert.rejects(asUser(adminUid, () => sent(volId, adminId)), "admins can't either");
 
 // Approval claim: one atomic pending -> sending; send back only touches pending drafts
 const claimable = await queue(volId, open);
@@ -155,5 +156,21 @@ assert.equal((await vol(`update labels set restricted = false where id = $1`, [a
 for (const r of ["anon", "authenticated"]) {
   assert.equal((await one(`select has_function_privilege($1, 'hook_invite_only(jsonb)', 'execute') ok`, [r])).ok, false, `${r} can't ask the hook who's invited`);
 }
+
+// An author can't withdraw a draft while an approval is sending it
+const inflight = await queue(volId, open);
+await db.query(`update outbox set status = 'sending', claimed_at = now() where id = $1`, [inflight]);
+assert.equal((await vol(`delete from outbox where id = $1`, [inflight])).affectedRows, 0, "authors can't withdraw a draft mid-send");
+
+// A contact with mail history can't be deleted (it would take the history and the opt-out with it)
+await assert.rejects(db.query(`delete from contacts where id = $1`, [contact]), "contacts with threads can't be deleted");
+
+// No passwords: confirming an address clears any password set before (a stranger's pre-signup)
+const pre = await id(`insert into auth.users (email, encrypted_password) values ('pending@x.org', 'attacker-hash') returning id`);
+await db.query(`update auth.users set email_confirmed_at = now() where id = $1`, [pre]);
+assert.equal((await one(`select encrypted_password from auth.users where id = $1`, [pre])).encrypted_password, "", "first confirmation clears the password");
+await db.query(`update auth.users set encrypted_password = 'later' where id = $1`, [pre]);
+await db.query(`update auth.users set email = 'pending2@x.org' where id = $1`, [pre]);
+assert.equal((await one(`select encrypted_password from auth.users where id = $1`, [pre])).encrypted_password, "later", "only the first confirmation touches it");
 
 test("migrations + RLS + auth hook", () => {}); // assertions above run at import; any failure fails this file

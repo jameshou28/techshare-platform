@@ -42,10 +42,13 @@ export async function sendBack(formData: FormData) {
   done(q?.thread_id);
 }
 
-// The author withdraws a waiting draft or dismisses a sent-back one. Not one that's being sent right now.
+// The author withdraws a waiting draft or dismisses a sent-back one, but not one being sent. An admin may
+// also clear a draft stuck after its email went out but couldn't be recorded (RLS: 0009_security_review.sql).
 export async function removeDraft(formData: FormData) {
-  await requireMember();
+  const me = await requireMember();
   const db = await supabaseServer();
-  await db.from("outbox").delete().eq("id", String(formData.get("id"))).in("status", ["pending", "rejected"]);
+  let q = db.from("outbox").delete().eq("id", String(formData.get("id")));
+  if (me.role !== "admin") q = q.in("status", ["pending", "rejected"]);
+  check(await q);
   done(String(formData.get("threadId") ?? "") || null);
 }

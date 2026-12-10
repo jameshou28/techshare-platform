@@ -16,8 +16,14 @@ export async function inviteMember(formData: FormData) {
   if (!isEmail(email)) return; // the form's type="email" already stops this in the browser
 
   const supabase = await supabaseServer();
-  // Re-inviting a removed person reactivates them. A blank name keeps the one they have.
-  check(await supabase.from("members").upsert({ email, role, needs_approval, active: true, ...(name ? { name } : {}) }, { onConflict: "email" }));
+  const { data: existing } = check(await supabase.from("members").select("id").eq("email", email).maybeSingle());
+  if (existing) {
+    // Re-inviting someone already listed only reactivates them (and fills in a name). Their role and approval
+    // stay as they are: change those with the table's buttons, so an invite can't demote an admin by accident.
+    check(await supabase.from("members").update({ active: true, ...(name ? { name } : {}) }).eq("id", existing.id));
+  } else {
+    check(await supabase.from("members").insert({ email, role, needs_approval, ...(name ? { name } : {}) }));
+  }
   revalidatePath("/admin/members");
 }
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chooseThread, isAutoReply, isOptOut, normalizeSubject, referencedIds } from "./threading.ts";
+import { bareAddress, chooseThread, htmlToText, isAutoReply, isMessageId, isOptOut, normalizeSubject, referencedIds, stripMeta } from "./threading.ts";
 
 const known = (byId: Record<string, string> = {}, open: { id: string; subject: string }[] = []) => ({
   threadByMessageId: new Map(Object.entries(byId)),
@@ -37,4 +37,27 @@ test("referenced ids are capped, keeping the nearest ancestors", () => {
   const ids = referencedIds({ References: refs });
   assert.equal(ids.length, 20);
   assert.equal(ids[0], "<m29@x>");
+});
+
+test("the sender is the last <address>, not one hidden in the display name", () => {
+  assert.equal(bareAddress('"<Partner@Org.org>" <attacker@evil.com>'), "attacker@evil.com");
+  assert.equal(bareAddress("Maria <Maria@Lib.org>"), "maria@lib.org");
+  assert.equal(bareAddress(" plain@x.org "), "plain@x.org");
+});
+
+test("message ids with quotes, commas or brackets are refused", () => {
+  assert.equal(isMessageId("<a.b-c@x.org>"), true);
+  for (const bad of ['<a"b@x>', "<a,b@x>", "<a(b)@x>", "<a\\b@x>", "no-brackets@x", "<a b@x>", null]) assert.equal(isMessageId(bad), false, String(bad));
+  assert.deepEqual(referencedIds({ References: '<ok@x> <a"b@x> <fine@y>' }), ["<fine@y>", "<ok@x>"]);
+});
+
+test("an HTML-only STOP reply still opts out", () => {
+  const gmail = '<div dir="ltr">STOP</div><br><div class="gmail_quote">On Tue, Ana wrote:<br><blockquote>hi</blockquote></div>';
+  assert.equal(isOptOut(htmlToText(gmail)), true);
+  assert.equal(isOptOut(htmlToText("<p>Please stop by our office</p>")), false);
+});
+
+test("meta tags are stripped even when nested to reassemble", () => {
+  assert.equal(stripMeta('<me<meta>ta http-equiv="refresh" content="0;url=x"><p>hi</p>'), "<p>hi</p>");
+  assert.equal(stripMeta('<META HTTP-EQUIV=REFRESH CONTENT="1"><p>x</p><meta charset="utf-8">'), "<p>x</p>");
 });
