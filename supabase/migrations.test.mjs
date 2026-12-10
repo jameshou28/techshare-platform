@@ -120,4 +120,24 @@ assert.equal((await asUser(volUid, () => db.query(`update notify_prefs set email
 assert.equal((await asUser(volUid, () => db.query(`select * from notifications`))).rows.length, 0, "notification log is server-only");
 await assert.rejects(db.query(`insert into notify_prefs (member_id, email) values ($1, 'Caps@x.org')`, [adminId]), "addresses are stored lowercase");
 
+// History members can't rewrite
+const received = await id(`insert into messages (thread_id, direction, from_addr, text) values ($1, 'in', 'org@a.com', 'hello') returning id`, [open]);
+const vol = (sql, p) => asUser(volUid, () => db.query(sql, p));
+assert.equal((await vol(`update messages set text='edited' where id=$1`, [received])).affectedRows, 0, "mail can't be edited");
+assert.equal((await vol(`delete from messages where id=$1`, [received])).affectedRows, 0, "mail can't be deleted");
+assert.equal((await vol(`delete from threads where id=$1`, [open])).affectedRows, 0, "members can't delete threads");
+assert.equal((await vol(`delete from contacts`)).affectedRows, 0, "members can't delete contacts");
+await db.query(`update contacts set opted_out = true where id=$1`, [contact]);
+await assert.rejects(vol(`update contacts set opted_out = false where id=$1`, [contact]), "members can't undo an opt-out");
+assert.equal((await vol(`update contacts set stage='meeting', notes='n', updated_at=now() where id=$1`, [contact])).affectedRows, 1, "members still edit the pipeline");
+await vol(`insert into contacts (email, org_name) values ('up@a.com', 'A') on conflict (email) do update set email = excluded.email, org_name = excluded.org_name`);
+await vol(`insert into contacts (email, org_name) values ('up@a.com', 'B') on conflict (email) do update set email = excluded.email, org_name = excluded.org_name`);
+assert.equal((await one(`select org_name from contacts where email='up@a.com'`)).org_name, "B", "compose's contact upsert still works");
+const sent = (sentBy, approvedBy, direction = "out") => db.query(`insert into messages (thread_id, direction, from_addr, sent_by, approved_by) values ($1, $2, 'outreach@x', $3, $4)`, [open, direction, sentBy, approvedBy]);
+await asUser(volUid, () => sent(volId, null)); // members record what they sent
+await assert.rejects(asUser(volUid, () => sent(newId, null)), "can't record mail as someone else");
+await assert.rejects(asUser(volUid, () => sent(volId, adminId)), "members can't mark mail approved");
+await assert.rejects(asUser(volUid, () => sent(volId, null, "in")), "members can't fake received mail");
+await asUser(adminUid, () => sent(volId, adminId)); // an admin approving records the author as sender
+
 test("migrations + RLS + auth hook", () => {}); // assertions above run at import; any failure fails this file
