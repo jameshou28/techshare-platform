@@ -19,7 +19,7 @@ export async function replyAction(_prev: FormState, formData: FormData): Promise
   );
   if (!res.ok) return { error: res.error, scan: res.scan, needs: res.needs, confirmToken: res.confirmToken };
   revalidatePath(`/threads/${threadId}`);
-  return { sent: true };
+  return res.queued ? { queued: true } : { sent: true };
 }
 
 export async function composeAction(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -39,5 +39,5 @@ export async function composeAction(_prev: FormState, formData: FormData): Promi
     { confirmToken: formData.get("confirm") === "on" ? String(formData.get("confirmToken") ?? "") : undefined },
   );
   if (!res.ok) return { error: res.error, scan: res.scan, needs: res.needs, confirmToken: res.confirmToken };
-  redirect(`/threads/${res.threadId}`);
+  redirect(res.queued ? "/outbox" : `/threads/${res.threadId}`);
 }

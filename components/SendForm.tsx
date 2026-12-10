@@ -6,6 +6,7 @@ import type { ScanResult } from "@/lib/scan-rules";
 export type FormState = {
   error?: string;
   sent?: boolean;
+  queued?: boolean; // waiting for an admin's approval
   scan?: ScanResult;
   needs?: "confirm" | "admin";
   confirmToken?: string; // ties "send anyway" to the exact text that was scanned
@@ -28,7 +29,7 @@ export function SendForm({
   const ref = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    if (state.sent) ref.current?.reset();
+    if (state.sent || state.queued) ref.current?.reset();
   }, [state]);
 
   const blocked = state.scan?.verdict === "block";
@@ -69,6 +70,9 @@ export function SendForm({
         </div>
       )}
       {state.sent && <p role="status" className="text-sm font-semibold text-sage-dark">Sent.</p>}
+      {state.queued && (
+        <p role="status" className="text-sm font-semibold text-sage-dark">Sent for approval. An admin will check it before it goes out.</p>
+      )}
 
       <button disabled={pending} className="self-start btn btn-primary">
         {pending ? "Checking and sending…" : submitLabel}
