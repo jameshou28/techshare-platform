@@ -110,4 +110,14 @@ assert.equal((await asUser(adminUid, () => db.query(`update outbox set status='r
 assert.equal((await asUser(volUid, () => db.query(`delete from outbox where id=$1`, [theirs]))).affectedRows, 0, "can't withdraw someone else's draft");
 assert.equal((await asUser(volUid, () => db.query(`delete from outbox where id=$1`, [mine]))).affectedRows, 1, "authors withdraw their own");
 
+// Notification addresses are private and server-written; the notification log is server-only
+await db.query(`insert into notify_prefs (member_id, email) values ($1, 'vol.personal@gmail.com'), ($2, 'new.personal@gmail.com')`, [volId, newId]);
+await db.query(`insert into notifications (thread_id, member_id, message_id) values ($1, $2, '<n1@x>')`, [open, volId]);
+assert.deepEqual((await asUser(volUid, () => db.query(`select email from notify_prefs`))).rows, [{ email: "vol.personal@gmail.com" }], "members read only their own notification address");
+assert.equal((await asUser(adminUid, () => db.query(`select email from notify_prefs`))).rows.length, 0, "admins can't read personal addresses either");
+await assert.rejects(asUser(volUid, () => db.query(`insert into notify_prefs (member_id, email) values ($1, 'x@y.z')`, [adminId])), "members can't set addresses");
+assert.equal((await asUser(volUid, () => db.query(`update notify_prefs set email='me@evil.test'`))).affectedRows, 0, "members can't skip the confirmation link");
+assert.equal((await asUser(volUid, () => db.query(`select * from notifications`))).rows.length, 0, "notification log is server-only");
+await assert.rejects(db.query(`insert into notify_prefs (member_id, email) values ($1, 'Caps@x.org')`, [adminId]), "addresses are stored lowercase");
+
 test("migrations + RLS + auth hook", () => {}); // assertions above run at import; any failure fails this file
