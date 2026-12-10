@@ -163,6 +163,7 @@ Run through these in order:
    - This step also checks whether Resend keeps our custom Message-ID. If the Gmail reply creates a new thread instead, report it: matching by subject is a fallback, but threading should be fixed.
 4. **Unsafe HTML:** send an email containing `<script>alert(1)</script>` and `<img src=x onerror=alert(1)>`. Nothing runs.
 5. **Notifications:** assign two members to a thread, then reply from Gmail. Both get a "New reply" email with a working link, and nobody else does. On a thread with nobody assigned and no contact owner, only admins are emailed. Replying to a notification creates no thread.
+   - **Personal address and one conversation per thread:** as a member, open **Settings** (click your name in the header), enter a personal Gmail and click the emailed link. Reply to their thread from the contact's Gmail twice, and send a reply from the app as someone else: all three notifications arrive at the personal address **in one Gmail conversation**, titled `[TechShare] <thread subject>`. A second thread gets its own conversation.
 6. **Safety scan:** start a new email containing a fake SSN (`123-45-6789`). It's blocked for a member, and an admin can override it. A normal email sends without a prompt.
 7. **Labels:** create a restricted label with nobody ticked and add it to a thread. A member can't see that thread in the inbox or open its link. Tick them and they can.
 8. **Opt-out:** reply `STOP` from Gmail. The contact shows as opted out and the reply box disappears.
@@ -260,6 +261,7 @@ Don't run `npm run build` while `npm run dev` is running: they share `.next/` an
 
 - **People:** invite volunteers from **Members** using the exact email they'll sign in with. **Remove** cuts off access straight away.
 - **Labels:** an admin can hide sensitive threads with restricted labels.
+- **Notifications:** each member can send theirs to a personal address under **Settings** (confirmed by an emailed link; nobody else, admins included, can see it). They hear about new replies on their threads, a teammate emailing their contact, and being assigned.
 - **Approval:** set a member's **Approval** to **Required** (on **Members**, or when inviting them) and every email they write waits under **Approvals** until an admin sends it or sends it back. Good for new volunteers. Admins are emailed when something is waiting.
 - **Watch** Resend → **Logs / Metrics** for bounces and spam complaints. A high complaint rate can get the domain suspended.
 - **Rotate keys** if one leaks: in Resend, Supabase or Gemini, then update Vercel and redeploy.
