@@ -1,20 +1,31 @@
-// Pure rules for new-message notifications. No I/O, so node --test runs them directly.
+// Pure rules for notifications. No I/O, so node --test runs them directly.
+import { createHash } from "node:crypto";
 
-export type NotifyMember = { email: string; role: "admin" | "member"; active: boolean };
+export type NotifyMember = { id: string; email: string; role: "admin" | "member"; active: boolean };
 
-// Assignees first; if none, the contact's owner; if none, every admin, so a new conversation always reaches someone.
-// Deactivated members are never emailed.
-export function pickRecipients(input: {
-  assignees: NotifyMember[];
-  owner: NotifyMember | null;
-  allMembers: NotifyMember[];
-}): string[] {
-  const active = (ms: NotifyMember[]) => ms.filter((m) => m.active).map((m) => m.email);
-  const fromAssignees = active(input.assignees);
-  if (fromAssignees.length) return [...new Set(fromAssignees)];
-  if (input.owner?.active) return [input.owner.email];
-  return [...new Set(active(input.allMembers.filter((m) => m.role === "admin")))];
+// Who hears about a thread: its assignees; if none, the contact's owner; if none and `adminsIfNobody`
+// (new mail from outside), every admin, so a new conversation always reaches someone.
+// Deactivated members, and whoever caused the update (`exclude`), are never emailed.
+export function pickRecipients<T extends NotifyMember>(input: {
+  assignees: T[];
+  owner: T | null;
+  allMembers: T[];
+  adminsIfNobody?: boolean;
+  exclude?: (string | null)[];
+}): T[] {
+  const active = (ms: T[]) => [...new Map(ms.filter((m) => m.active).map((m) => [m.id, m])).values()];
+  const assignees = active(input.assignees);
+  const owner = input.owner?.active ? [input.owner] : [];
+  const admins = input.adminsIfNobody ? active(input.allMembers.filter((m) => m.role === "admin")) : [];
+  const picked = assignees.length ? assignees : owner.length ? owner : admins;
+  return picked.filter((m) => !input.exclude?.includes(m.id));
 }
+
+// Every notification about a thread has the same subject: mail apps only keep one conversation when it matches.
+export const threadSubject = (subject: string) => `[TechShare] ${subject.trim() || "(no subject)"}`;
+
+// Tokens in confirmation links are stored hashed, so a database read can't confirm someone else's address.
+export const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
 // First ~200 characters of the message as plain text. HTML-only emails get their tags stripped;
 // the result only ever goes into a plain-text email, never into HTML.
@@ -24,18 +35,27 @@ export function snippet(text: string | null, html: string | null, max = 200): st
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 }
 
-export function notificationText(p: { from: string; subject: string; snippet: string; url: string }): string {
+// One update about a thread (new reply, a teammate's email, an assignment).
+export function updateText(p: { headline: string; snippet?: string; url: string }): string {
   return [
-    `New reply from ${p.from}`,
-    `Subject: ${p.subject || "(no subject)"}`,
+    p.headline,
     "",
-    p.snippet,
-    "",
+    ...(p.snippet ? [p.snippet, ""] : []),
     `Open the thread: ${p.url}`,
     "",
     "--",
     "You're getting this because you're responsible for this thread in TechShare Outreach.",
     "Replies to this email go nowhere. Reply from the app instead.",
+  ].join("\n");
+}
+
+export function confirmAddressText(p: { name: string; url: string }): string {
+  return [
+    `${p.name} asked for TechShare Outreach notifications to be sent to this address.`,
+    "",
+    `Confirm it: ${p.url}`,
+    "",
+    "The link works for 24 hours. If this wasn't you, ignore this email and nothing changes.",
   ].join("\n");
 }
 
