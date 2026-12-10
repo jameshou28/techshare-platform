@@ -40,7 +40,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {isAdmin && <NavLink href="/admin/labels">Labels</NavLink>}
           </nav>
           <div className="ml-auto flex items-center gap-4 text-sm">
-            <span className="hidden text-ink-2 sm:inline">{me.name || me.email}</span>
+            <Link href="/settings" title="Settings" className="text-ink-2 hover:underline">{me.name || me.email}</Link>
             <form action={signOut}>
               <button className="font-semibold underline underline-offset-4 hover:no-underline">Sign out</button>
             </form>

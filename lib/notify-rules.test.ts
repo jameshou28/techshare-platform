@@ -1,22 +1,40 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { approvalRequestText, notificationText, pickRecipients, reviewResultText, snippet, type NotifyMember } from "./notify-rules.ts";
+import { approvalRequestText, confirmAddressText, pickRecipients, reviewResultText, snippet, threadSubject, tokenHash, updateText, type NotifyMember } from "./notify-rules.ts";
 
-const m = (email: string, role: "admin" | "member" = "member", active = true): NotifyMember => ({ email, role, active });
+const m = (email: string, role: "admin" | "member" = "member", active = true): NotifyMember => ({ id: email, email, role, active });
 const admin = m("admin@x", "admin");
 const goneAdmin = m("gone-admin@x", "admin", false);
 const all = [admin, goneAdmin, m("a@x"), m("b@x")];
+const emails = (ms: NotifyMember[]) => ms.map((x) => x.email);
 
-test("assignees get it, and only active ones", () => {
-  assert.deepEqual(pickRecipients({ assignees: [m("a@x"), m("b@x", "member", false)], owner: m("o@x"), allMembers: all }), ["a@x"]);
+test("assignees get it, and only active ones, once each", () => {
+  assert.deepEqual(emails(pickRecipients({ assignees: [m("a@x"), m("a@x"), m("b@x", "member", false)], owner: m("o@x"), allMembers: all })), ["a@x"]);
 });
 
 test("no assignees -> contact owner", () => {
-  assert.deepEqual(pickRecipients({ assignees: [], owner: m("o@x"), allMembers: all }), ["o@x"]);
+  assert.deepEqual(emails(pickRecipients({ assignees: [], owner: m("o@x"), allMembers: all, adminsIfNobody: true })), ["o@x"]);
 });
 
-test("no active assignees or owner -> active admins only", () => {
-  assert.deepEqual(pickRecipients({ assignees: [m("b@x", "member", false)], owner: m("o@x", "member", false), allMembers: all }), ["admin@x"]);
+test("nobody responsible -> active admins only for outside mail, nobody for team updates", () => {
+  const input = { assignees: [m("b@x", "member", false)], owner: m("o@x", "member", false), allMembers: all };
+  assert.deepEqual(emails(pickRecipients({ ...input, adminsIfNobody: true })), ["admin@x"]);
+  assert.deepEqual(pickRecipients(input), []);
+});
+
+test("whoever caused the update isn't told about it", () => {
+  assert.deepEqual(emails(pickRecipients({ assignees: [m("a@x"), m("b@x")], owner: null, allMembers: all, exclude: ["a@x", null] })), ["b@x"]);
+  assert.deepEqual(pickRecipients({ assignees: [m("a@x")], owner: m("o@x"), allMembers: all, exclude: ["a@x"] }), [], "sole assignee replying tells nobody");
+});
+
+test("thread notifications share one subject", () => {
+  assert.equal(threadSubject("Laptop drive"), "[TechShare] Laptop drive");
+  assert.equal(threadSubject("  "), "[TechShare] (no subject)");
+});
+
+test("confirmation tokens are hashed", () => {
+  assert.equal(tokenHash("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  assert.match(confirmAddressText({ name: "Ana", url: "https://app/auth/confirm-email?token=t" }), /^Ana asked .*\n\nConfirm it: https:\/\/app\/auth\/confirm-email\?token=t\n/);
 });
 
 test("snippet strips HTML, collapses whitespace, truncates", () => {
@@ -25,9 +43,10 @@ test("snippet strips HTML, collapses whitespace, truncates", () => {
   assert.equal(snippet("plain wins", "<b>html</b>"), "plain wins");
 });
 
-test("notification text has sender, subject and link", () => {
-  const t = notificationText({ from: "maria@lib.org", subject: "", snippet: "hi", url: "https://app/threads/1" });
-  assert.match(t, /^New reply from maria@lib\.org\nSubject: \(no subject\)\n\nhi\n\nOpen the thread: https:\/\/app\/threads\/1/);
+test("update text has the headline, snippet and link", () => {
+  const t = updateText({ headline: "New reply from maria@lib.org", snippet: "hi", url: "https://app/threads/1" });
+  assert.match(t, /^New reply from maria@lib\.org\n\nhi\n\nOpen the thread: https:\/\/app\/threads\/1\n/);
+  assert.match(updateText({ headline: "Ana assigned you", url: "u" }), /^Ana assigned you\n\nOpen the thread: u/);
 });
 
 test("approval request names the author, recipient and review link", () => {

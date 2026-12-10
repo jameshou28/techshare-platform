@@ -29,12 +29,12 @@ export async function sendBack(formData: FormData) {
     .update({ status: "rejected", reviewed_by: admin.id, review_note: note, error: null })
     .eq("id", String(formData.get("id")))
     .eq("status", "pending")
-    .select("thread_id, to_addr, subject, body, author:members!outbox_author_id_fkey(email)")
+    .select("thread_id, to_addr, subject, body, author:members!outbox_author_id_fkey(id, email)")
     .maybeSingle();
   if (q) {
     try {
       await notifyAuthor({
-        authorEmail: (q.author as unknown as { email: string }).email, approved: false, reviewer: admin.name || admin.email,
+        author: q.author as unknown as { id: string; email: string }, approved: false, reviewer: admin.name || admin.email,
         to: q.to_addr, subject: q.subject, note, body: q.body, threadId: q.thread_id,
       });
     } catch (e) {
