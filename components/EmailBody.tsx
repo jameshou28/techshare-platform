@@ -1,5 +1,6 @@
 // Displays untrusted email HTML. Two layers keep it inert:
-// - sandbox with no allow-scripts / allow-same-origin / allow-forms: no JS, no access to our cookies or page, no form posts
+// - sandbox with no allow-scripts / allow-same-origin / allow-forms: no JS, no access to our cookies or page, no form posts,
+//   and no <meta http-equiv="refresh"> redirects (blocked without allow-scripts; checked in Chromium 2026-12-10)
 // - a CSP inside the document: no scripts, frames, fetches or fonts; only images and inline styles
 // ponytail: no DOMPurify. The sandbox + CSP are native and cover script execution; add a sanitizer if we ever render email HTML outside an iframe.
 const CSP = "default-src 'none'; img-src https: data: cid:; style-src 'unsafe-inline'";
