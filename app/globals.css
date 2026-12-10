@@ -39,15 +39,21 @@ body {
   @apply bg-white text-ink hover:bg-sage-light;
 }
 @utility field {
-  @apply border border-ink/40 bg-white px-3 py-2 text-sm focus:border-sage-dark focus:outline-2 focus:outline-sage-light;
+  @apply border border-ink/60 bg-white px-3 py-2 text-sm focus:border-ink focus:outline-2 focus:outline-offset-1 focus:outline-sage-dark;
 }
 @utility tab {
   @apply rounded-full px-3 py-1 text-sm font-semibold text-ink-2 hover:bg-white;
 }
 @utility tab-on {
-  @apply bg-sage-light text-ink hover:bg-sage-light;
+  @apply bg-sage-light text-ink ring-1 ring-ink hover:bg-sage-light;
 }
 
 input[type="checkbox"] {
   accent-color: var(--color-sage-dark);
+}
+
+/* Keyboard focus that shows on every background (the browser default blue disappears on sage). */
+:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
 }

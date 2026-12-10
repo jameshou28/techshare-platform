@@ -27,7 +27,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <img src="/icon.svg" alt="" width={28} height={28} />
             TechShare Outreach
           </Link>
-          <nav className="flex items-center gap-5">
+          <nav className="flex flex-wrap items-center gap-x-5 gap-y-1">
             <NavLink href="/inbox">Inbox</NavLink>
             <NavLink href="/contacts">Contacts</NavLink>
             {(isAdmin || me.needs_approval) && (
@@ -39,8 +39,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {isAdmin && <NavLink href="/admin/members">Members</NavLink>}
             {isAdmin && <NavLink href="/admin/labels">Labels</NavLink>}
           </nav>
-          <div className="ml-auto flex items-center gap-4 text-sm">
-            <Link href="/settings" title="Settings" className="text-ink-2 hover:underline">{me.name || me.email}</Link>
+          <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            <Link href="/settings" aria-label={`${me.name || me.email}, settings`} title="Settings" className="hover:underline">
+              {me.name || me.email}
+            </Link>
             <form action={signOut}>
               <button className="font-semibold underline underline-offset-4 hover:no-underline">Sign out</button>
             </form>

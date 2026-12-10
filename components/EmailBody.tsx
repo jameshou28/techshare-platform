@@ -6,7 +6,7 @@ const CSP = "default-src 'none'; img-src https: data: cid:; style-src 'unsafe-in
 
 export function EmailBody({ html, text }: { html: string | null; text: string | null }) {
   if (!html) {
-    return <pre className="whitespace-pre-wrap font-sans text-sm">{text ?? ""}</pre>;
+    return <pre className="font-sans text-sm break-words whitespace-pre-wrap">{text ?? ""}</pre>;
   }
   const doc = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${CSP}">

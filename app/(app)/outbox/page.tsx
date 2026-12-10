@@ -87,7 +87,7 @@ async function Outbox() {
                 </div>
               )}
 
-              <pre className="border border-ink/15 bg-white p-3 font-sans whitespace-pre-wrap">{d.body}</pre>
+              <pre className="border border-ink/15 bg-white p-3 font-sans break-words whitespace-pre-wrap">{d.body}</pre>
 
               {d.error && (
                 <p role="alert" className="border border-red-800 bg-red-50 p-3 text-red-900">
