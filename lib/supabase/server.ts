@@ -26,6 +26,13 @@ export async function supabaseServer() {
   );
 }
 
+// For a write whose failure means a bug, a lost race or a database outage: throw, so the user gets the error
+// page (app/(app)/error.tsx) instead of a form that silently didn't save.
+export function check<T extends { error: { message: string } | null }>(res: T): T {
+  if (res.error) throw new Error(res.error.message);
+  return res;
+}
+
 // Bypasses RLS. Server-only (webhook, notifications). Never import from client code.
 export function supabaseAdmin() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, {
