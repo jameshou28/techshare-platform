@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Member } from "./auth.ts";
 import { resend } from "./resend.ts";
 import { normalizeNewlines, replySubject, textToHtml, threadingHeaders, withFooter } from "./compose.ts";
-import { notifyApprovers, notifyAuthor, notifySent } from "./notify.ts";
+import { notifyApprovers, notifyAuthor, notifyLater, notifySent } from "./notify.ts";
 import { scanOutgoing } from "./scan.ts";
 import { decide, type ScanResult } from "./scan-rules.ts";
 import { supabaseAdmin } from "./supabase/server.ts";
@@ -104,14 +104,10 @@ export async function approveQueued(db: SupabaseClient, admin: Member, outboxId:
   }
 
   await db.from("outbox").delete().eq("id", q.id);
-  try {
-    await notifyAuthor({
-      author: { id: q.author_id, email: author.email }, approved: true, reviewer: admin.name || admin.email,
-      to: q.to_addr, subject: q.subject, note: null, body: q.body, threadId: res.threadId,
-    });
-  } catch (e) {
-    console.error(e); // the email went out; the author sees it in the thread
-  }
+  notifyLater(() => notifyAuthor({
+    author: { id: q.author_id, email: author.email }, approved: true, reviewer: admin.name || admin.email,
+    to: q.to_addr, subject: q.subject, note: null, body: q.body, threadId: res.threadId,
+  }));
 }
 
 // Loads and checks everything a send needs. `db` decides visibility: a thread the caller can't see is "not found".
@@ -165,11 +161,7 @@ async function queue(me: Member, d: Draft, scan: ScanResult): Promise<SendResult
     scan,
   });
   if (error) return { ok: false, error: "Couldn't save it for approval. Try again." };
-  try {
-    await notifyApprovers({ author: me.name || me.email, to: d.contact.email, subject: d.subject });
-  } catch (e) {
-    console.error(e); // it's queued and listed under Approvals either way
-  }
+  notifyLater(() => notifyApprovers({ author: me.name || me.email, to: d.contact.email, subject: d.subject }));
   return { ok: true, queued: true, threadId: d.threadId };
 }
 
@@ -248,10 +240,7 @@ async function deliver(db: SupabaseClient, d: Draft, who: Who, outboxId?: string
   if (d.orgName && !contact.org_name) contactPatch.org_name = d.orgName; // compose to a known contact with no org yet
   if (Object.keys(contactPatch).length) await db.from("contacts").update({ ...contactPatch, updated_at: now }).eq("id", contact.id);
 
-  try {
-    await notifySent(threadId, { by: [who.sentBy, who.approvedBy], byName: who.senderName, to: contact.email, body: d.body });
-  } catch (e) {
-    console.error(e); // the email is out and recorded; a missed heads-up isn't worth failing the send
-  }
+  const sentThread = threadId;
+  notifyLater(() => notifySent(sentThread, { by: [who.sentBy, who.approvedBy], byName: who.senderName, to: contact.email, body: d.body }));
   return { ok: true, queued: false, threadId };
 }

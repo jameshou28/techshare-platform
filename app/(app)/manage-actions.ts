@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireMember } from "@/lib/auth";
-import { notifyAssigned } from "@/lib/notify";
+import { notifyAssigned, notifyLater } from "@/lib/notify";
 import { check, supabaseServer } from "@/lib/supabase/server";
 
 // Writes run as the signed-in member, so RLS still decides what's allowed.
@@ -40,13 +40,7 @@ export async function setAssignees(formData: FormData) {
   }
   if (remove.length) check(await db.from("thread_assignees").delete().eq("thread_id", id).in("member_id", remove));
   revalidatePath(`/threads/${id}`);
-  if (add.length) {
-    try {
-      await notifyAssigned(id, add, { id: me.id, name: me.name || me.email });
-    } catch (e) {
-      console.error(e); // they're assigned either way; the inbox shows it
-    }
-  }
+  if (add.length) notifyLater(() => notifyAssigned(id, add, { id: me.id, name: me.name || me.email }));
 }
 
 export async function updateContact(formData: FormData) {
