@@ -4,15 +4,18 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { COLORS, LabelChip } from "@/components/LabelChip";
 import { createLabel, deleteLabel, saveLabelAccess } from "./actions";
 
-export default function LabelsPage() {
+type Search = Promise<{ taken?: string }>;
+
+export default function LabelsPage({ searchParams }: { searchParams: Search }) {
   return (
     <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
-      <Labels />
+      <Labels searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Labels() {
+async function Labels({ searchParams }: { searchParams: Search }) {
+  const { taken } = await searchParams;
   await requireAdmin();
   const db = await supabaseServer();
   const [{ data: labels }, { data: members }] = await Promise.all([
@@ -33,6 +36,11 @@ async function Labels() {
         Only admins can add or remove restricted labels on a thread.
       </p>
 
+      {taken && (
+        <p role="alert" className="border border-red-800 bg-red-50 p-3 text-sm text-red-900">
+          There&apos;s already a label called &ldquo;{taken}&rdquo;. Pick another name.
+        </p>
+      )}
       <form action={createLabel} className="card flex flex-wrap items-end gap-3 p-4">
         <label className="flex flex-col gap-1 text-sm font-semibold">
           Name
@@ -74,11 +82,20 @@ async function Labels() {
                     </label>
                   ))}
                 </fieldset>
-                <div className="flex gap-3">
-                  <button className="btn btn-secondary">Save</button>
-                  <button formAction={deleteLabel} className="font-semibold text-red-700 hover:underline">Delete label</button>
-                </div>
+                <button className="self-start btn btn-secondary">Save</button>
               </form>
+              {/* Deleting takes the label off every thread and can't be undone, so it needs a second click. */}
+              <details className="mt-3 border-t border-ink/15 pt-3">
+                <summary className="cursor-pointer font-semibold text-red-700">Delete label…</summary>
+                <form action={deleteLabel} className="mt-2 flex flex-col gap-2">
+                  <input type="hidden" name="id" value={l.id} />
+                  <p>
+                    This takes &ldquo;{l.name}&rdquo; off every thread and can&apos;t be undone.
+                    {l.restricted && " Threads it hides become visible to every member."}
+                  </p>
+                  <button className="btn btn-secondary self-start text-red-700">Delete {l.name}</button>
+                </form>
+              </details>
             </li>
           );
         })}
