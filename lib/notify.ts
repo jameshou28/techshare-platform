@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { after } from "next/server";
 import { threadingHeaders } from "./compose.ts";
 import { resend } from "./resend.ts";
 import { supabaseAdmin } from "./supabase/server.ts";
@@ -12,6 +13,12 @@ import {
 // addresses (notify_prefs) and the notification log are server-only.
 
 type Recipient = { id: string; email: string };
+
+// Notifications are best-effort: this runs them after the response is sent, so a slow or failing
+// one never delays or fails the save that triggered it. Failures are only logged.
+export function notifyLater(send: () => Promise<unknown>): void {
+  after(() => send().catch((e) => console.error("notification failed:", e)));
+}
 const from = () => `TechShare Inbox <notify@${process.env.MAIL_DOMAIN}>`;
 const threadUrl = (id: string) => `${process.env.APP_URL}/threads/${id}`;
 

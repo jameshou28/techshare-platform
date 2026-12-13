@@ -17,11 +17,12 @@ export function normalizeSubject(subject: string | null | undefined): string {
 }
 
 // Message-IDs this email replies to, newest first (In-Reply-To, then References right-to-left).
-export function referencedIds(headers: Record<string, string> | null | undefined): string[] {
+// Capped: the header comes from outside, and the ids end up in a database query's URL.
+export function referencedIds(headers: Record<string, string> | null | undefined, max = 20): string[] {
   const ids = (v?: string) => v?.match(/<[^<>\s]+>/g) ?? [];
   const inReplyTo = ids(header(headers, "in-reply-to"));
   const refs = ids(header(headers, "references")).reverse();
-  return [...new Set([...inReplyTo, ...refs])];
+  return [...new Set([...inReplyTo, ...refs])].slice(0, max);
 }
 
 export type OpenThread = { id: string; subject: string };

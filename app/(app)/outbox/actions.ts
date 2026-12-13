@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin, requireMember } from "@/lib/auth";
-import { notifyAuthor } from "@/lib/notify";
+import { notifyAuthor, notifyLater } from "@/lib/notify";
 import { approveQueued } from "@/lib/outbound";
 import { check, supabaseServer } from "@/lib/supabase/server";
 
@@ -34,14 +34,10 @@ export async function sendBack(formData: FormData) {
       .maybeSingle(),
   );
   if (q) {
-    try {
-      await notifyAuthor({
-        author: q.author as unknown as { id: string; email: string }, approved: false, reviewer: admin.name || admin.email,
-        to: q.to_addr, subject: q.subject, note, body: q.body, threadId: q.thread_id,
-      });
-    } catch (e) {
-      console.error(e); // it's sent back either way; the author sees it in their outbox
-    }
+    notifyLater(() => notifyAuthor({
+      author: q.author as unknown as { id: string; email: string }, approved: false, reviewer: admin.name || admin.email,
+      to: q.to_addr, subject: q.subject, note, body: q.body, threadId: q.thread_id,
+    }));
   }
   done(q?.thread_id);
 }
