@@ -43,5 +43,5 @@ test("non-quota errors are not retried on other keys", async () => {
 });
 
 test("no keys configured", async () => {
-  await assert.rejects(makeRotator([], async () => "x")(), AllKeysExhausted);
+  await assert.rejects(makeRotator([], async () => "x", { start: { i: 0 } })(), AllKeysExhausted);
 });

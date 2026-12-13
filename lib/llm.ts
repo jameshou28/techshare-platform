@@ -20,9 +20,9 @@ export function parseKeys(raw: string | undefined): string[] {
 export function makeRotator<T>(
   keys: string[],
   call: (key: string) => Promise<T>,
-  opts: { pauseMs?: number; start?: { i: number } } = {},
+  opts: { pauseMs?: number; start: { i: number } },
 ) {
-  const pos = opts.start ?? { i: keys.length ? Math.floor(Math.random() * keys.length) : 0 };
+  const pos = opts.start;
   return async (): Promise<T> => {
     if (!keys.length) throw new AllKeysExhausted("no GEMINI_API_KEYS configured");
     for (let tried = 0; tried < keys.length; tried++) {
@@ -42,15 +42,9 @@ export function makeRotator<T>(
 // starts at a random key to spread load across keys.
 const KEYS = parseKeys(process.env.GEMINI_API_KEYS);
 const position = { i: KEYS.length ? Math.floor(Math.random() * KEYS.length) : 0 };
-const clients = new Map<string, GoogleGenAI>();
-const client = (key: string) => {
-  if (!clients.has(key)) {
-    // GEMINI_BASE_URL lets local tests point at a fake server; unset in real deployments.
-    const baseUrl = process.env.GEMINI_BASE_URL;
-    clients.set(key, new GoogleGenAI({ apiKey: key, ...(baseUrl ? { httpOptions: { baseUrl } } : {}) }));
-  }
-  return clients.get(key)!;
-};
+// GEMINI_BASE_URL lets local tests point at a fake server; unset in real deployments.
+const client = (key: string) =>
+  new GoogleGenAI({ apiKey: key, ...(process.env.GEMINI_BASE_URL ? { httpOptions: { baseUrl: process.env.GEMINI_BASE_URL } } : {}) });
 
 export async function generateJson(prompt: string, schema: object, timeoutMs = 15_000): Promise<string> {
   const model = process.env.GEMINI_MODEL || "gemini-3.1-flash-lite";

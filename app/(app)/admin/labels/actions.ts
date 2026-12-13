@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { COLORS } from "@/components/LabelChip";
+import { DUPLICATE } from "@/lib/enums";
 import { check, supabaseServer } from "@/lib/supabase/server";
 
 // Admin-only through RLS (labels_admin_write, label_access_admin_write). A failed write throws (check).
@@ -16,7 +17,7 @@ export async function createLabel(formData: FormData) {
   if (!name) return;
   const db = await supabaseServer();
   const res = await db.from("labels").insert({ name, color, restricted: formData.get("restricted") === "on" });
-  if (res.error?.code === "23505") redirect(`/admin/labels?taken=${encodeURIComponent(name)}`); // names are unique
+  if (res.error?.code === DUPLICATE) redirect(`/admin/labels?taken=${encodeURIComponent(name)}`); // names are unique
   check(res);
   done();
 }

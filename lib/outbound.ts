@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Member } from "./auth.ts";
 import { resend } from "./resend.ts";
@@ -7,6 +6,8 @@ import { notifyApprovers, notifyAuthor, notifyLater, notifySent } from "./notify
 import { scanOutgoing } from "./scan.ts";
 import { decide, type ScanResult } from "./scan-rules.ts";
 import { check, supabaseAdmin } from "./supabase/server.ts";
+import { DUPLICATE } from "./enums.ts";
+import { tokenHash } from "./notify-rules.ts";
 
 export type SendInput =
   | { kind: "reply"; threadId: string; body: string }
@@ -20,8 +21,7 @@ export type SendResult =
   | Fail;
 
 // "Send anyway" only counts for the exact text that was scanned and shown; any edit needs a new confirmation.
-const contentToken = (subject: string, body: string) =>
-  createHash("sha256").update(`${subject}\n${body}`).digest("hex").slice(0, 32);
+const contentToken = (subject: string, body: string) => tokenHash(`${subject}\n${body}`).slice(0, 32);
 
 // A checked email, ready to scan and send. contact.id is null for a brand-new contact:
 // that row is only created once Resend accepts the email.
@@ -182,7 +182,6 @@ async function queue(me: Member, d: Draft, scan: ScanResult): Promise<SendResult
 }
 
 type Who = { sentBy: string; senderName: string; approvedBy: string | null; scan: ScanResult; overrideBy: string | null };
-const DUPLICATE = "23505"; // Postgres unique_violation
 
 // Sends a prepared email and records it. Nothing is saved unless Resend accepted it.
 // Recording uses the service role: the caller's own client already decided visibility in prepare(), and

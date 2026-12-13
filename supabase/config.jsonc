@@ -286,8 +286,8 @@
 
       // Sign-in links verify a token hash at /auth/confirm, so they work in any browser.
       "template": {
-        "magic_link": { "subject": "Your TechShare Inbox sign-in link", "content_path": "./supabase/templates/magic_link.html" },
-        "confirmation": { "subject": "Your TechShare Inbox sign-in link", "content_path": "./supabase/templates/magic_link.html" }
+        "magic_link": { "subject": "Your TechShare Outreach sign-in link", "content_path": "./supabase/templates/magic_link.html" },
+        "confirmation": { "subject": "Your TechShare Outreach sign-in link", "content_path": "./supabase/templates/magic_link.html" }
       },
       // "template": {
       //   "invite": {

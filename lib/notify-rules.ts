@@ -1,5 +1,6 @@
 // Pure rules for notifications. No I/O, so node --test runs them directly.
 import { createHash } from "node:crypto";
+import { CONFIRM_LINK_HOURS } from "./enums.ts";
 
 export type NotifyMember = { id: string; email: string; role: "admin" | "member"; active: boolean };
 
@@ -54,7 +55,7 @@ export function confirmAddressText(p: { name: string; url: string }): string {
     "",
     `Confirm it: ${p.url}`,
     "",
-    "The link works for 24 hours. If this wasn't you, ignore this email and nothing changes.",
+    `The link works for ${CONFIRM_LINK_HOURS} hours. If this wasn't you, ignore this email and nothing changes.`,
   ].join("\n");
 }
 

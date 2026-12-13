@@ -4,10 +4,11 @@ import { requireMember } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { LocalTime } from "@/components/LocalTime";
 import { LabelChip, StatusChip, type Label } from "@/components/LabelChip";
+import { THREAD_STATUSES } from "@/lib/enums";
 
 type Search = Promise<{ view?: string; status?: string; label?: string }>;
 const VIEWS = ["mine", "unassigned", "all"] as const;
-const STATUSES = ["open", "waiting", "done", "any"] as const;
+const STATUSES = [...THREAD_STATUSES, "any"] as const;
 
 export default function InboxPage({ searchParams }: { searchParams: Search }) {
   return (
@@ -69,11 +70,11 @@ async function ThreadList({ searchParams }: { searchParams: Search }) {
     <>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:gap-x-0 sm:divide-x sm:divide-ink/20 border-y border-ink/20 py-2">
         <div role="group" aria-label="Assigned to" className="flex gap-1 sm:px-4 sm:first:pl-0">
-          {VIEWS.map((v) => <Link key={v} href={href({ view: v })} {...pill(v === view)}>{v[0].toUpperCase() + v.slice(1)}</Link>)}
+          {VIEWS.map((v) => <Link key={v} href={href({ view: v })} {...pill(v === view)}><span className="capitalize">{v}</span></Link>)}
         </div>
         <div role="group" aria-label="Status" className="flex gap-1 sm:px-4 sm:first:pl-0">
           {STATUSES.map((s) => (
-            <Link key={s} href={href({ status: s })} {...pill(s === status)}>{s === "any" ? "Any status" : s[0].toUpperCase() + s.slice(1)}</Link>
+            <Link key={s} href={href({ status: s })} {...pill(s === status)}>{s === "any" ? "Any status" : <span className="capitalize">{s}</span>}</Link>
           ))}
         </div>
         {(labels ?? []).length > 0 && (

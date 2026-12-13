@@ -35,6 +35,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Skip static assets and API routes (the webhook authenticates by signature).
+  // Skip static assets and API routes: the webhook checks its signature, and the attachment route
+  // checks the session itself (signed out = 404).
   matcher: ["/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
 };

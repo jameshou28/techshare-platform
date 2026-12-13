@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { DUPLICATE } from "./enums.ts";
 import { bareAddress as bare, chooseThread, htmlToText, isAutoReply, isMessageId, isOptOut, referencedIds } from "./threading.ts";
 
 // The fields we use from Resend's received-email object (resend.emails.receiving.get).
@@ -90,7 +91,7 @@ export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachA
     })
     .select("id")
     .single();
-  if (mErr?.code === "23505") return { skipped: "duplicate" }; // webhook retry raced us
+  if (mErr?.code === DUPLICATE) return { skipped: "duplicate" }; // webhook retry raced us
   if (mErr) throw mErr;
 
   return { threadId, messageId: msg.id as string, newThread, autoReply: isAutoReply(email.headers) };
