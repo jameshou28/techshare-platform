@@ -1,10 +1,9 @@
 import Link from "next/link";
 import { LabelChip, type Label } from "@/components/LabelChip";
 import { SubmitButton } from "@/components/SubmitButton";
+import { STAGES, THREAD_STATUSES as STATUSES } from "@/lib/enums";
 import { setAssignees, setThreadStatus, toggleThreadLabel, updateContact } from "../../manage-actions";
 
-const STATUSES = ["open", "waiting", "done"] as const;
-const STAGES = ["new", "contacted", "replied", "meeting", "partner", "declined"] as const;
 
 type Member = { id: string; name: string | null; email: string };
 

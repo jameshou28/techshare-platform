@@ -7,11 +7,11 @@ import { isEmail } from "@/lib/compose";
 import { sendConfirmation } from "@/lib/notify";
 import { tokenHash } from "@/lib/notify-rules";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { CONFIRM_LINK_HOURS } from "@/lib/enums";
 
 // Writes use the service role, always on the caller's own row: members can't write notify_prefs
 // (0006_notify_email.sql), so a new address only takes effect once its inbox clicks the emailed link.
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export async function startNotifyEmail(formData: FormData) {
   const me = await requireMember();
@@ -25,7 +25,7 @@ export async function startNotifyEmail(formData: FormData) {
     member_id: me.id,
     pending_email: email,
     token_hash: tokenHash(token),
-    token_expires_at: new Date(Date.now() + DAY_MS).toISOString(),
+    token_expires_at: new Date(Date.now() + CONFIRM_LINK_HOURS * 3600_000).toISOString(),
   });
   if (error) redirect("/settings?error=save");
   try {

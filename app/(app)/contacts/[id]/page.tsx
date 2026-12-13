@@ -7,8 +7,8 @@ import { LocalTime } from "@/components/LocalTime";
 import { StatusChip } from "@/components/LabelChip";
 import { SubmitButton } from "@/components/SubmitButton";
 import { updateContact } from "../../manage-actions";
+import { STAGES } from "@/lib/enums";
 
-const STAGES = ["new", "contacted", "replied", "meeting", "partner", "declined"] as const;
 type Params = Promise<{ id: string }>;
 
 export default function ContactPage({ params }: { params: Params }) {
@@ -34,7 +34,6 @@ async function Contact({ params }: { params: Params }) {
   ]);
   if (!c) notFound();
 
-  const field = "field";
   return (
     <>
       <header>
@@ -52,24 +51,24 @@ async function Contact({ params }: { params: Params }) {
         <input type="hidden" name="contactId" value={c.id} />
         <label className="flex flex-col gap-1 font-semibold">
           Organization
-          <input name="orgName" defaultValue={c.org_name ?? ""} className={field} />
+          <input name="orgName" defaultValue={c.org_name ?? ""} className="field" />
         </label>
         <label className="flex flex-col gap-1 font-semibold">
           Stage
-          <select name="stage" defaultValue={c.stage} className={field}>
+          <select name="stage" defaultValue={c.stage} className="field">
             {STAGES.map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
           </select>
         </label>
         <label className="flex flex-col gap-1 font-semibold">
           Owner
-          <select name="ownerId" defaultValue={c.owner_id ?? ""} className={field}>
+          <select name="ownerId" defaultValue={c.owner_id ?? ""} className="field">
             <option value="">Nobody</option>
             {(members ?? []).map((m) => <option key={m.id} value={m.id}>{m.name || m.email}</option>)}
           </select>
         </label>
         <label className="flex flex-col gap-1 font-semibold sm:col-span-2">
           Notes
-          <textarea name="notes" defaultValue={c.notes ?? ""} rows={4} className={field} />
+          <textarea name="notes" defaultValue={c.notes ?? ""} rows={4} className="field" />
         </label>
         <SubmitButton pendingText="Saving…" className="justify-self-start btn btn-primary">Save</SubmitButton>
       </form>

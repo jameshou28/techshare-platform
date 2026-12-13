@@ -19,7 +19,7 @@ type Recipient = { id: string; email: string };
 export function notifyLater(send: () => Promise<unknown>): void {
   after(() => send().catch((e) => console.error("notification failed:", e)));
 }
-const from = () => `TechShare Inbox <notify@${process.env.MAIL_DOMAIN}>`;
+const from = () => `TechShare Outreach <notify@${process.env.MAIL_DOMAIN}>`;
 const threadUrl = (id: string) => `${process.env.APP_URL}/threads/${id}`;
 
 // New mail from outside (webhook): the thread's assignees, else the contact's owner, else every admin.

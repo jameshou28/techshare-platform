@@ -3,6 +3,7 @@ import { requireMember } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { SubmitButton } from "@/components/SubmitButton";
 import { resetNotifyEmail, startNotifyEmail } from "./actions";
+import { CONFIRM_LINK_HOURS } from "@/lib/enums";
 
 type Search = Promise<{ sent?: string; confirmed?: string; saved?: string; error?: string }>;
 
@@ -55,7 +56,7 @@ async function Notifications({ searchParams }: { searchParams: Search }) {
       {sp.saved && <p role="status" className="border border-sage-dark bg-sage-light/50 p-3">Saved. Notifications go to your sign-in address.</p>}
       {pending && (
         <p role="status" className="border border-sage-dark bg-sage-light/50 p-3">
-          We sent a link to <strong>{pending}</strong>. Click it within 24 hours to switch. Until then nothing changes.
+          We sent a link to <strong>{pending}</strong>. Click it within {CONFIRM_LINK_HOURS} hours to switch. Until then nothing changes.
         </p>
       )}
 

@@ -3,8 +3,9 @@ import { Suspense } from "react";
 import { requireMember } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { LocalTime } from "@/components/LocalTime";
+import { STAGES as ALL_STAGES } from "@/lib/enums";
 
-const STAGES = ["all", "new", "contacted", "replied", "meeting", "partner", "declined"] as const;
+const STAGES = ["all", ...ALL_STAGES] as const;
 type Search = Promise<{ stage?: string }>;
 
 export default function ContactsPage({ searchParams }: { searchParams: Search }) {

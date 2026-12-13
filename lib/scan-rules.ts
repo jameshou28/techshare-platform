@@ -102,7 +102,7 @@ export function parseGemini(raw: string): { verdict: Verdict; findings: Finding[
     if (!["ok", "warn", "block"].includes(v?.verdict) || !Array.isArray(v.findings)) return null;
     const findings = v.findings
       .filter((f: unknown): f is Finding => !!f && typeof f === "object" && typeof (f as Finding).reason === "string")
-      .map((f: Finding) => ({ category: String(f.category ?? ""), excerpt: String(f.excerpt ?? "").slice(0, 200), reason: f.reason.slice(0, 500) }));
+      .map((f: Finding) => ({ category: String(f.category ?? "").slice(0, 60), excerpt: String(f.excerpt ?? "").slice(0, 200), reason: f.reason.slice(0, 500) }));
     return { verdict: v.verdict, findings };
   } catch {
     return null;

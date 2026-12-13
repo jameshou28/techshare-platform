@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { STAGES, THREAD_STATUSES } from "@/lib/enums";
 import { requireMember } from "@/lib/auth";
 import { notifyAssigned, notifyLater } from "@/lib/notify";
 import { check, supabaseServer } from "@/lib/supabase/server";
@@ -9,14 +10,13 @@ import { check, supabaseServer } from "@/lib/supabase/server";
 // Inputs come from forms, so every enum is checked against an allow-list.
 // A failed write throws (check), so the error page shows instead of a form that silently didn't save.
 
-const THREAD_STATUSES = ["open", "waiting", "done"];
-const STAGES = ["new", "contacted", "replied", "meeting", "partner", "declined"];
+const isIn = (list: readonly string[], v: string) => list.includes(v);
 
 export async function setThreadStatus(formData: FormData) {
   await requireMember();
   const id = String(formData.get("threadId"));
   const status = String(formData.get("status"));
-  if (!THREAD_STATUSES.includes(status)) return;
+  if (!isIn(THREAD_STATUSES, status)) return;
   const db = await supabaseServer();
   check(await db.from("threads").update({ status }).eq("id", id));
   revalidatePath(`/threads/${id}`);
@@ -50,7 +50,7 @@ export async function updateContact(formData: FormData) {
 
   const stage = formData.get("stage");
   if (stage !== null) {
-    if (!STAGES.includes(String(stage))) return;
+    if (!isIn(STAGES, String(stage))) return;
     patch.stage = String(stage);
   }
   const owner = formData.get("ownerId");
