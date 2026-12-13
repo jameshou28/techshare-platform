@@ -63,7 +63,7 @@ export async function generateJson(prompt: string, schema: object, timeoutMs = 1
         config: {
           responseMimeType: "application/json",
           responseJsonSchema: schema,
-          temperature: 0,
+          // No temperature: Google says Gemini 3 should keep its default (1.0); lower values can loop.
           abortSignal: AbortSignal.timeout(timeoutMs),
         },
       });
