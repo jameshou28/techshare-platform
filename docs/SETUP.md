@@ -59,7 +59,7 @@ Mail runs on a **`mail.` subdomain**, so none of this touches the root domain's 
 
 **a. URLs:** **Authentication → URL Configuration**
 - Site URL: `APP_URL`
-- Redirect URLs: add `APP_URL/auth/callback`. Add `http://localhost:3000/auth/callback` too if you'll run the app locally against this project.
+- Redirect URLs: add `APP_URL/auth/callback` (Google) and `APP_URL/auth/confirm` (email links). Add the same two with `http://localhost:3000` too if you'll run the app locally against this project.
 
 **b. Invite-only hook:** **Authentication → Hooks → Add hook → Before User Created**
 - Type: **Postgres function**. Schema: `public`. Function: `hook_invite_only`.
@@ -71,6 +71,7 @@ Mail runs on a **`mail.` subdomain**, so none of this touches the root domain's 
 - **Authentication → Emails → SMTP Settings → Enable custom SMTP**
   - Sender email: `no-reply@MAIL_DOMAIN` · Sender name: `TechShare Outreach`
   - Host: `smtp.resend.com` · Port: `465` · Username: `resend` · Password: a Resend API key (you can create a separate "Sending access" key just for this)
+- **Authentication → Emails → Templates:** in both **Magic link** and **Confirm signup**, replace the template with the contents of `supabase/templates/magic_link.html` (same text in both). Its link is verified by the app's server, so it works on a different device than the one that asked for it. The default link only works in the browser that asked, so a link opened on a phone fails with "Sign-in link expired or was already used".
 - **Authentication → Rate Limits:** raise "emails sent per hour" if needed (30 is plenty).
 
 ### 3. Google sign-in
@@ -158,7 +159,7 @@ Auto-deleting merged branches is already turned on.
 
 Run through these in order:
 
-1. **Sign in:** your admin email signs in with Google and with an email link. An email that wasn't invited is rejected, and no account appears under Supabase **Authentication → Users**.
+1. **Sign in:** your admin email signs in with Google and with an email link. Request an email link on your computer and open it on your phone: it should sign the phone in. An email that wasn't invited is rejected, and no account appears under Supabase **Authentication → Users**.
 2. **Inbound:** from a personal Gmail, email `OUTREACH_FROM`. It shows up in **Inbox** within seconds, with the right sender, subject and body.
 3. **Reply:** reply from the app. It arrives in the *same* Gmail conversation. Reply again from Gmail and it lands in the *same* thread in the app.
    - This step also checks whether Resend keeps our custom Message-ID. If the Gmail reply creates a new thread instead, report it: matching by subject is a fallback, but threading should be fixed.

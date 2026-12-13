@@ -6,6 +6,8 @@
 //   An Idempotency-Key repeats the first answer for the same body and is refused (409) for a different one, like Resend.
 // - POST /emails/batch: every email accepted.
 // - GET /emails/receiving/<id>: serves <fixtures-dir>/<id>.json, so a signed webhook can exercise the full inbound path.
+// - GET /emails/receiving/<id>/attachments/<att>: the fixture's attachment of that id, with a download_url
+//   back to this server (GET /files/<id>/<att>), which serves placeholder bytes of its content_type.
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -36,10 +38,15 @@ http.createServer((req, res) => {
     if (req.method === "POST" && req.url === "/emails/batch") {
       return json(res, 200, { data: JSON.parse(b).map(() => ({ id: `mock-${run}-${++n}` })) });
     }
+    const fixture = (id) => { const f = path.join(fixtures, `${id}.json`); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null; };
+    const a = req.url.match(/^\/(?:emails\/receiving\/([\w-]+)\/attachments|files\/([\w-]+))\/([\w-]+)$/);
+    const att = req.method === "GET" && a && fixture(a[1] ?? a[2])?.attachments?.find((x) => x.id === a[3]);
+    if (att && req.url.startsWith("/files/")) { res.setHeader("content-type", att.content_type); return res.end(`mock attachment: ${att.filename}`); }
+    if (att) return json(res, 200, { object: "attachment", ...att, download_url: `http://127.0.0.1:4555/files/${a[1]}/${a[3]}`, expires_at: new Date(Date.now() + 3600e3).toISOString() });
     const m = req.url.match(/^\/emails\/receiving\/([\w-]+)$/);
     if (req.method === "GET" && m) {
-      const f = path.join(fixtures, `${m[1]}.json`);
-      if (fs.existsSync(f)) return json(res, 200, { object: "email", attachments: [], cc: null, bcc: null, reply_to: null, received_for: [], ...JSON.parse(fs.readFileSync(f, "utf8")), id: m[1] });
+      const fx = fixture(m[1]);
+      if (fx) return json(res, 200, { object: "email", attachments: [], cc: null, bcc: null, reply_to: null, received_for: [], ...fx, id: m[1] });
     }
     json(res, 404, { name: "not_found", message: "mock: not found", statusCode: 404 });
   });
