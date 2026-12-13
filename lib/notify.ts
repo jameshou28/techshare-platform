@@ -150,16 +150,21 @@ async function notifyMembers(
     const prior = (earlier ?? []).filter((e) => e.member_id === m.id).map((e) => e.message_id as string);
     return { memberId: m.id, messageId, to: address.get(m.id) ?? m.email, headers: threadingHeaders(prior, messageId) };
   });
-  const { error } = await resend.batch.send(
+  // permissive: one address Resend rejects (say, a typo'd personal address) doesn't drop everyone else's email
+  const { data: res, error } = await resend.batch.send(
     outgoing.map((o) => ({ from: from(), to: [o.to], subject, text: n.text, headers: o.headers })),
+    { batchValidation: "permissive" },
   );
   if (error) throw new Error(`notification failed: ${error.message}`);
+  const rejected = new Set((res?.errors ?? []).map((e) => e.index));
+  for (const e of res?.errors ?? []) console.error(`notification to ${outgoing[e.index]?.to} rejected: ${e.message}`);
+  const delivered = outgoing.filter((_, i) => !rejected.has(i));
 
-  if (n.threadId) {
+  if (n.threadId && delivered.length) {
     const { error: logErr } = await db
       .from("notifications")
-      .insert(outgoing.map((o) => ({ thread_id: n.threadId, member_id: o.memberId, message_id: o.messageId })));
+      .insert(delivered.map((o) => ({ thread_id: n.threadId, member_id: o.memberId, message_id: o.messageId })));
     if (logErr) console.error("notification sent but not logged; the next one starts a new conversation:", logErr);
   }
-  return outgoing.map((o) => o.to);
+  return delivered.map((o) => o.to);
 }

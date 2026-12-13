@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { requireMember } from "@/lib/auth";
-import { supabaseServer } from "@/lib/supabase/server";
+import { check, supabaseServer } from "@/lib/supabase/server";
 import { LocalTime } from "@/components/LocalTime";
 import { SubmitButton } from "@/components/SubmitButton";
 import type { ScanResult } from "@/lib/scan-rules";
@@ -35,7 +35,7 @@ async function Outbox() {
     .select("id, thread_id, to_addr, org_name, subject, body, scan, status, error, review_note, created_at, author:members!outbox_author_id_fkey(name, email), reviewer:members!outbox_reviewed_by_fkey(name, email)")
     .order("created_at");
   if (isAdmin) q = q.in("status", ["pending", "sending"]);
-  const { data } = await q;
+  const { data } = check(await q); // an empty list must mean nothing is waiting, not that the query failed
   const drafts = (data ?? []) as unknown as Draft[];
 
   return (
@@ -123,6 +123,14 @@ async function Outbox() {
                           <SubmitButton pendingText="Sending back…" className="btn btn-secondary self-start">Send back</SubmitButton>
                         </form>
                       </details>
+                    )}
+                    {/* Its email went out but couldn't be recorded (see the error): nothing left to send, so let an admin clear it. */}
+                    {d.status === "sending" && d.error && (
+                      <form action={removeDraft}>
+                        <input type="hidden" name="id" value={d.id} />
+                        <input type="hidden" name="threadId" value={d.thread_id ?? ""} />
+                        <SubmitButton pendingText="Removing…" className="btn btn-secondary">Remove from the queue</SubmitButton>
+                      </form>
                     )}
                   </>
                 ) : d.status !== "sending" && (

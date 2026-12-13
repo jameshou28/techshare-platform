@@ -1,4 +1,5 @@
 // Pure helpers for building outbound mail. No I/O, so node --test runs them directly.
+import { isMessageId } from "./threading.ts";
 
 export function replySubject(subject: string): string {
   const s = subject.trim();
@@ -31,7 +32,7 @@ export function textToHtml(text: string): string {
 
 // References = earlier Message-IDs in order, capped so the header stays a sane length.
 export function threadingHeaders(messageIdsOldestFirst: string[], ownId: string): Record<string, string> {
-  const ids = messageIdsOldestFirst.filter(Boolean).slice(-20);
+  const ids = messageIdsOldestFirst.filter(isMessageId).slice(-20); // a malformed stored id would break the header
   const headers: Record<string, string> = { "Message-ID": ownId };
   if (ids.length) {
     headers["In-Reply-To"] = ids[ids.length - 1];
@@ -40,6 +41,8 @@ export function threadingHeaders(messageIdsOldestFirst: string[], ownId: string)
   return headers;
 }
 
+// One plain address. No commas, semicolons or quotes (they'd split into several recipients), and no
+// trailing dot (a different spelling of the same address would slip past an opt-out lookup).
 export function isEmail(s: string): boolean {
-  return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(s);
+  return /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;".]+$/.test(s);
 }

@@ -22,13 +22,13 @@ test("textarea CRLF still splits paragraphs", () => {
 
 test("threading headers", () => {
   assert.deepEqual(threadingHeaders([], "<me@x>"), { "Message-ID": "<me@x>" });
-  assert.deepEqual(threadingHeaders(["<a@x>", "", "<b@x>"], "<me@x>"), {
+  assert.deepEqual(threadingHeaders(["<a@x>", "", '<bad"@x>', "<b@x>"], "<me@x>"), {
     "Message-ID": "<me@x>", "In-Reply-To": "<b@x>", References: "<a@x> <b@x>",
   });
 });
 
 test("email check", () => {
   assert.equal(isEmail("maria@riverside-library.org"), true);
-  assert.equal(isEmail("Maria <m@x.org>"), false);
-  assert.equal(isEmail("nope"), false);
+  assert.equal(isEmail("o'brien@x.org"), true);
+  for (const bad of ["Maria <m@x.org>", "nope", "a,b@c.com", "x@y.com,", "x@y.com.", 'a"b@c.com', "a;b@c.com"]) assert.equal(isEmail(bad), false, bad);
 });

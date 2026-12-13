@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { chooseThread, isAutoReply, isOptOut, referencedIds } from "./threading.ts";
+import { bareAddress as bare, chooseThread, htmlToText, isAutoReply, isMessageId, isOptOut, referencedIds } from "./threading.ts";
 
 // The fields we use from Resend's received-email object (resend.emails.receiving.get).
 export type ReceivedEmail = {
@@ -20,7 +20,6 @@ export type IngestResult =
   | { skipped: "not_for_outreach" | "duplicate" }
   | { threadId: string; messageId: string; newThread: boolean; autoReply: boolean };
 
-const bare = (addr: string) => (addr.match(/<([^>]+)>/)?.[1] ?? addr).trim().toLowerCase();
 const angle = (id: string) => (id.startsWith("<") ? id : `<${id}>`);
 
 // Saves one inbound email: contact, thread, message. Safe to call twice for the same email.
@@ -43,7 +42,7 @@ export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachA
 
   const now = new Date().toISOString();
   const contactPatch: Record<string, unknown> = { updated_at: now };
-  if (isOptOut(email.text)) contactPatch.opted_out = true;
+  if (isOptOut(email.text || htmlToText(email.html ?? ""))) contactPatch.opted_out = true;
   if (contact.stage === "new" || contact.stage === "contacted") contactPatch.stage = "replied";
   const { error: pErr } = await db.from("contacts").update(contactPatch).eq("id", contact.id);
   if (pErr) throw pErr;
@@ -80,7 +79,7 @@ export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachA
       thread_id: threadId,
       direction: "in",
       resend_email_id: email.id,
-      message_id_header: email.message_id ? angle(email.message_id) : null,
+      message_id_header: email.message_id && isMessageId(angle(email.message_id)) ? angle(email.message_id) : null,
       in_reply_to: refs[0] ?? null,
       from_addr: email.from,
       to_addrs: email.to,

@@ -65,6 +65,7 @@ Mail runs on a **`mail.` subdomain**, so none of this touches the root domain's 
 - Type: **Postgres function**. Schema: `public`. Function: `hook_invite_only`.
 - Enable it. This rejects any sign-up whose email isn't in `members`, for Google and email links alike.
 - Leave **"Allow new users to sign up"** turned **on** under **Authentication → Sign In / Providers**. The hook decides who gets in; with sign-ups off, even invited people couldn't create their account.
+- Leave **"Confirm email"** turned **on** (same page, under Email). Otherwise someone could sign up an invited address with a password before its owner first signs in, and keep using that password.
 
 **c. Email links through Resend (required):** Supabase's built-in email only sends to members of your Supabase team, and only a few emails per hour. Volunteers need their sign-in links sent through Resend, so do this after step 5 has verified the domain:
 - **Authentication → Emails → SMTP Settings → Enable custom SMTP**
