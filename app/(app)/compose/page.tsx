@@ -45,7 +45,7 @@ async function ComposeForm() {
         <textarea name="body" required rows={10} className="field" />
       </label>
       <p className="text-xs text-muted">
-        Sent from the outreach address. Our mailing address and a &ldquo;reply STOP&rdquo; line are added automatically.
+        Sent from the outreach address. A &ldquo;reply STOP&rdquo; line is added automatically.
         {needsApproval && " An admin checks it before it goes out."}
       </p>
     </SendForm>
