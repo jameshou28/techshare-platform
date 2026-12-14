@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
 import { requireMember } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { LocalTime } from "@/components/LocalTime";
@@ -15,9 +14,9 @@ export default function ContactPage({ params }: { params: Params }) {
   return (
     <div className="flex max-w-3xl flex-col gap-4">
       <Link href="/contacts" className="text-sm font-semibold text-sage-dark hover:underline">← Contacts</Link>
-      <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+      <>
         <Contact params={params} />
-      </Suspense>
+      </>
     </div>
   );
 }

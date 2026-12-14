@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import { requireMember } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { SubmitButton } from "@/components/SubmitButton";
@@ -21,9 +20,9 @@ export default function SettingsPage({ searchParams }: { searchParams: Search })
         <p className="eyebrow">Your account</p>
         <h1 className="page-title">Settings</h1>
       </div>
-      <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+      <>
         <Notifications searchParams={searchParams} />
-      </Suspense>
+      </>
     </div>
   );
 }

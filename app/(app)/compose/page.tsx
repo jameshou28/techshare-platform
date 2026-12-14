@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import { requireMember } from "@/lib/auth";
 import { SendForm } from "@/components/SendForm";
 import { composeAction } from "../send-actions";
@@ -11,9 +10,9 @@ export default function ComposePage() {
         <h1 className="page-title">New email</h1>
       </div>
       <div className="card p-6">
-        <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+        <>
           <ComposeForm />
-        </Suspense>
+        </>
       </div>
     </div>
   );

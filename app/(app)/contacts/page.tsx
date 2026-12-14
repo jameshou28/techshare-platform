@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { requireMember } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { LocalTime } from "@/components/LocalTime";
@@ -15,9 +14,9 @@ export default function ContactsPage({ searchParams }: { searchParams: Search })
         <p className="eyebrow">Outreach pipeline</p>
         <h1 className="page-title">Contacts</h1>
       </div>
-      <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+      <>
         <ContactTable searchParams={searchParams} />
-      </Suspense>
+      </>
     </div>
   );
 }

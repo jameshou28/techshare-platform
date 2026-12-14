@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import { requireAdmin } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { COLORS, LabelChip } from "@/components/LabelChip";
@@ -9,9 +8,9 @@ type Search = Promise<{ taken?: string }>;
 
 export default function LabelsPage({ searchParams }: { searchParams: Search }) {
   return (
-    <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+    <>
       <Labels searchParams={searchParams} />
-    </Suspense>
+    </>
   );
 }
 
