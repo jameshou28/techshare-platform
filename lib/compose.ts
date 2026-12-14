@@ -6,17 +6,14 @@ export function replySubject(subject: string): string {
   return /^re\s*:/i.test(s) ? s : `Re: ${s}`;
 }
 
-// Every outbound email carries the org's mailing address and an opt-out line (CAN-SPAM).
-// ORG_MAILING_ADDRESS includes the org name, e.g. "TechShare Project, 123 Main St, City, ST 00000".
-export function footer(mailingAddress: string): string {
-  return `--\n${mailingAddress}\nReply STOP to stop receiving emails from us.`;
-}
-
 // Browsers submit textarea line breaks as \r\n.
 export const normalizeNewlines = (s: string) => s.replace(/\r\n?/g, "\n");
 
-export function withFooter(body: string, mailingAddress: string): string {
-  return `${body.trimEnd()}\n\n${footer(mailingAddress)}`;
+// Every outbound email ends with an opt-out line, and the org's mailing address when one is set
+// (ORG_MAILING_ADDRESS, e.g. "The TechShare Project, PO Box 1, City, ST 00000"; optional by choice, 2026-12-13).
+export function withFooter(body: string, mailingAddress?: string): string {
+  const address = mailingAddress?.trim() ? `${mailingAddress.trim()}\n` : "";
+  return `${body.trimEnd()}\n\n--\n${address}Reply STOP to stop receiving emails from us.`;
 }
 
 const esc = (s: string) =>

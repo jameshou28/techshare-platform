@@ -10,6 +10,8 @@ test("reply subject gets one Re:", () => {
 test("footer carries mailing address and opt-out line", () => {
   const out = withFooter("Hi there\n\n", "1 Main St");
   assert.match(out, /^Hi there\n\n--\n1 Main St\nReply STOP/);
+  assert.match(withFooter("Hi", undefined), /^Hi\n\n--\nReply STOP/, "no address: just the opt-out line");
+  assert.match(withFooter("Hi", "  "), /^Hi\n\n--\nReply STOP/);
 });
 
 test("compose text becomes escaped HTML", () => {

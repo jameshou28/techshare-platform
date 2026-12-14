@@ -191,7 +191,7 @@ type Who = { sentBy: string; senderName: string; approvedBy: string | null; scan
 // attempt hits a duplicate key on the thread and the message instead of recording the email twice.
 async function deliver(d: Draft, who: Who, outboxId?: string): Promise<SendResult> {
   const ownId = `<${outboxId ?? crypto.randomUUID()}@${process.env.MAIL_DOMAIN}>`;
-  const text = withFooter(d.body, process.env.ORG_MAILING_ADDRESS!);
+  const text = withFooter(d.body, process.env.ORG_MAILING_ADDRESS);
 
   const { data: sent, error: sendErr } = await resend.emails.send(
     {
