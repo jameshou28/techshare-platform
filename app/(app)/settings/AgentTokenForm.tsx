@@ -47,12 +47,12 @@ export function AgentTokenForm({ endpoint }: { endpoint: string }) {
       {state.error && <p role="alert" className="border border-red-800 bg-red-50 p-3 text-red-900">{state.error}</p>}
       {state.token && (
         <div role="status" className="flex flex-col gap-3 border border-sage-dark bg-sage-light/50 p-3">
-          <p><strong>Copy this now.</strong> The token won&apos;t be shown again. Anyone with it can act as you, so keep it private.</p>
+          <p><strong>Copy this now.</strong> You won&apos;t see the token again, and anyone who has it can act as you.</p>
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" onClick={() => copy(state.token!)} className="btn btn-primary">
               {copied ? "Copied!" : "Copy setup prompt"}
             </button>
-            <span className="text-muted">Paste it into your agent (Claude Code, Claude Desktop, Cursor…). It connects itself and learns the house rules.</span>
+            <span className="text-muted">Paste it into your agent. It&apos;ll connect itself and pick up the ground rules.</span>
           </div>
           <details>
             <summary className="cursor-pointer font-semibold">Or set it up by hand</summary>

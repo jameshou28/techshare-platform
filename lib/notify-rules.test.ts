@@ -51,15 +51,15 @@ test("update text has the headline, snippet and link", () => {
 
 test("approval request names the author, recipient and review link", () => {
   const t = approvalRequestText({ author: "Ana", to: "maria@lib.org", subject: "Laptops", url: "https://app/outbox" });
-  assert.match(t, /^Ana wrote an email that needs an admin's OK before it's sent\.\nTo: maria@lib\.org\nSubject: Laptops\n\nReview it: https:\/\/app\/outbox\n/);
+  assert.match(t, /^Ana has an email waiting for your OK\.\nTo: maria@lib\.org\nSubject: Laptops\n\nReview it: https:\/\/app\/outbox\n/);
 });
 
 test("sent-back email carries the note and the text; approved one doesn't repeat the text", () => {
   const p = { reviewer: "Sam", to: "maria@lib.org", subject: "Hi", note: "Add the date", body: "Dear Maria", url: "https://app/outbox" };
   const back = reviewResultText({ ...p, approved: false });
-  assert.match(back, /^Sam sent back your email to maria@lib\.org\. It was not sent\.\n\nTheir note: Add the date\n\nSubject: Hi\n\nDear Maria\n\nOpen it:/);
+  assert.match(back, /^Sam sent back your email to maria@lib\.org without sending it\.\n\nTheir note: Add the date\n\nSubject: Hi\n\nDear Maria\n\nOpen it:/);
   const ok = reviewResultText({ ...p, approved: true, note: null });
-  assert.match(ok, /^Sam approved your email to maria@lib\.org\. It has been sent\.\n\nSubject: Hi\n\nOpen it:/);
+  assert.match(ok, /^Sam approved your email to maria@lib\.org, and it's been sent\.\n\nSubject: Hi\n\nOpen it:/);
   assert.doesNotMatch(ok, /Dear Maria/);
   assert.doesNotMatch(reviewResultText({ ...p, approved: false, note: null }), /Their note/);
 });

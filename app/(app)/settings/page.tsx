@@ -1,18 +1,19 @@
 import { requireMember } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { SubmitButton } from "@/components/SubmitButton";
-import { resetNotifyEmail, revokeAgentToken, startNotifyEmail } from "./actions";
+import { resetNotifyEmail, revokeAgentToken, setDisplayName, startNotifyEmail } from "./actions";
 import { AgentTokenForm } from "./AgentTokenForm";
 import { LocalTime } from "@/components/LocalTime";
 import { CONFIRM_LINK_HOURS } from "@/lib/enums";
 
-type Search = Promise<{ sent?: string; confirmed?: string; saved?: string; error?: string }>;
+type Search = Promise<{ sent?: string; confirmed?: string; saved?: string; named?: string; error?: string }>;
 
 const ERRORS: Record<string, string> = {
   email: "Enter one plain email address, like you@gmail.com.",
   link: "That confirmation link has expired or was already used. Send a new one.",
   send: "Couldn't send the confirmation email. Try again.",
   save: "Couldn't save that. Try again.",
+  name: "Your name can't be empty.",
 };
 
 export default function SettingsPage({ searchParams }: { searchParams: Search }) {
@@ -22,6 +23,7 @@ export default function SettingsPage({ searchParams }: { searchParams: Search })
         <p className="eyebrow">Your account</p>
         <h1 className="page-title">Settings</h1>
       </div>
+      <Profile searchParams={searchParams} />
       <Notifications searchParams={searchParams} />
       <AgentTokens />
     </div>
@@ -49,7 +51,7 @@ async function Notifications({ searchParams }: { searchParams: Search }) {
         {personal ? "." : ", your sign-in address."} Each thread stays in one email conversation.
       </p>
 
-      {sp.error && (
+      {sp.error && sp.error !== "name" && (
         <p role="alert" className="border border-red-800 bg-red-50 p-3 text-red-900">{ERRORS[sp.error] ?? ERRORS.save}</p>
       )}
       {sp.confirmed && <p role="status" className="border border-sage-dark bg-sage-light/50 p-3">Confirmed. Notifications now go to {personal}.</p>}
@@ -91,12 +93,11 @@ async function AgentTokens() {
     <section className="card flex flex-col gap-4 p-6 text-sm">
       <h2 className="font-display text-xl font-bold">AI agents</h2>
       <p>
-        Connect an AI agent (Claude Code, Claude Desktop, Cursor and others that support MCP) to work in the inbox for you: read and
-        sort threads, update contacts, and write emails. It acts as you and sees only what you can see. Emails it writes are signed
-        with your name and checked by the safety scan.
+        Let an AI agent (Claude Code, Cursor, or anything that supports MCP) work in the inbox as you. It sees what you see
+        and signs emails with your name.
         {me.role !== "admin" && me.needs_approval
-          ? " Like yours, they wait for an admin's approval."
-          : " Each agent's first email waits for an admin to approve it; after that, emails the scan passes go out on their own and flagged ones wait for review."}
+          ? " Like yours, its emails wait for an admin's OK."
+          : " Its first email waits for an admin's OK. After that it sends on its own, unless the safety scan flags something."}
       </p>
       <AgentTokenForm endpoint={`${process.env.APP_URL}/api/mcp`} />
       {(tokens ?? []).length > 0 && (
@@ -118,6 +119,26 @@ async function AgentTokens() {
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+async function Profile({ searchParams }: { searchParams: Search }) {
+  const sp = await searchParams;
+  const me = await requireMember();
+  return (
+    <section className="card flex flex-col gap-4 p-6 text-sm">
+      <h2 className="font-display text-xl font-bold">Your name</h2>
+      <p>It&apos;s how the team sees you, and it&apos;s the name signed at the bottom of your emails.</p>
+      {sp.named && <p role="status" className="border border-sage-dark bg-sage-light/50 p-3">Saved.</p>}
+      {sp.error === "name" && <p role="alert" className="border border-red-800 bg-red-50 p-3 text-red-900">{ERRORS.name}</p>}
+      <form action={setDisplayName} className="flex flex-wrap items-end gap-2">
+        <label className="flex flex-col gap-1 font-semibold">
+          Display name
+          <input name="name" required maxLength={80} defaultValue={me.name ?? ""} key={me.name ?? ""} className="field w-72" placeholder="Jamie Rivera" />
+        </label>
+        <SubmitButton pendingText="Saving…" className="btn btn-primary">Save</SubmitButton>
+      </form>
     </section>
   );
 }

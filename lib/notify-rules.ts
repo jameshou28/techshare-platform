@@ -44,8 +44,8 @@ export function updateText(p: { headline: string; snippet?: string; url: string 
     `Open the thread: ${p.url}`,
     "",
     "--",
-    "You're getting this because you're responsible for this thread in TechShare Outreach.",
-    "Replies to this email go nowhere. Reply from the app instead.",
+    "You're getting this because this thread is yours in TechShare Outreach.",
+    "Replying here won't reach anyone, so reply in the app.",
   ].join("\n");
 }
 
@@ -62,7 +62,7 @@ export function confirmAddressText(p: { name: string; url: string }): string {
 // To admins when a member's email is waiting for them.
 export function approvalRequestText(p: { author: string; to: string; subject: string; url: string }): string {
   return [
-    `${p.author} wrote an email that needs an admin's OK before it's sent.`,
+    `${p.author} has an email waiting for your OK.`,
     `To: ${p.to}`,
     `Subject: ${p.subject || "(no subject)"}`,
     "",
@@ -78,8 +78,8 @@ export function reviewResultText(p: {
   approved: boolean; reviewer: string; to: string; subject: string; note: string | null; body: string; url: string;
 }): string {
   const head = p.approved
-    ? [`${p.reviewer} approved your email to ${p.to}. It has been sent.`]
-    : [`${p.reviewer} sent back your email to ${p.to}. It was not sent.`, ...(p.note ? ["", `Their note: ${p.note}`] : [])];
+    ? [`${p.reviewer} approved your email to ${p.to}, and it's been sent.`]
+    : [`${p.reviewer} sent back your email to ${p.to} without sending it.`, ...(p.note ? ["", `Their note: ${p.note}`] : [])];
   return [
     ...head,
     "",
@@ -89,6 +89,6 @@ export function reviewResultText(p: {
     `Open it: ${p.url}`,
     "",
     "--",
-    "Replies to this email go nowhere. Use the app instead.",
+    "Replying here won't reach anyone, so use the app.",
   ].join("\n");
 }
