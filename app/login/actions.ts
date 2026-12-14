@@ -3,16 +3,6 @@
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
 
-export async function signInWithGoogle() {
-  const supabase = await supabaseServer();
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: "google",
-    options: { redirectTo: `${process.env.APP_URL}/auth/callback` },
-  });
-  if (error || !data.url) redirect("/login?error=oauth");
-  redirect(data.url);
-}
-
 export async function signInWithEmail(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   if (!email.includes("@")) redirect("/login?error=email");

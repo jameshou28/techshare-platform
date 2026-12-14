@@ -49,7 +49,7 @@ async function Members() {
         <SubmitButton pendingText="Inviting…" className="btn btn-primary">Invite</SubmitButton>
       </form>
       <p className="text-xs text-muted">
-        Invited people sign in with Google or an email link using this exact address.
+        Invited people sign in with an email link sent to this exact address.
         With <strong>approval</strong> on, a member&apos;s emails wait under Approvals until an admin sends them. Admins never need approval.
       </p>
 
