@@ -122,7 +122,7 @@ The email must be lowercase. Sign in with that address (email link), and invite 
 | `RESEND_WEBHOOK_SECRET` | from step 8 (add it after creating the webhook, then redeploy) |
 | `MAIL_DOMAIN` | e.g. `mail.yourname.com` |
 | `OUTREACH_FROM` | e.g. `outreach@mail.yourname.com` |
-| `ORG_MAILING_ADDRESS` | optional. Postal address incl. org name for the email footer (CAN-SPAM expects one for commercial mail; a PO box works). Left out, the footer is just the STOP line. |
+| `ORG_MAILING_ADDRESS` | optional. Postal address incl. org name for the email footer (CAN-SPAM expects one for commercial mail; a PO box works). Left out, emails end with the signature. There is no "reply STOP" line, but replies saying STOP or unsubscribe still opt the contact out. |
 | `APP_URL` | the project's production URL, no trailing slash |
 | `GEMINI_API_KEYS` | from step 6 |
 

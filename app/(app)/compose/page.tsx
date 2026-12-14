@@ -1,4 +1,5 @@
 import { requireMember } from "@/lib/auth";
+import { supabaseServer } from "@/lib/supabase/server";
 import { SendForm } from "@/components/SendForm";
 import { composeAction } from "../send-actions";
 
@@ -10,9 +11,7 @@ export default function ComposePage() {
         <h1 className="page-title">New email</h1>
       </div>
       <div className="card p-6">
-        <>
-          <ComposeForm />
-        </>
+        <ComposeForm />
       </div>
     </div>
   );
@@ -21,6 +20,14 @@ export default function ComposePage() {
 async function ComposeForm() {
   const me = await requireMember();
   const needsApproval = me.role !== "admin" && me.needs_approval;
+  // Suggestions for "To": the browser's own autocomplete over existing contacts (opted-out ones left out).
+  // ponytail: newest 500 only; a search endpoint if the contact list outgrows that.
+  const { data: contacts } = await (await supabaseServer())
+    .from("contacts")
+    .select("email, org_name")
+    .eq("opted_out", false)
+    .order("updated_at", { ascending: false })
+    .limit(500);
   return (
     <SendForm
       action={composeAction}
@@ -29,7 +36,10 @@ async function ComposeForm() {
     >
       <label className="flex flex-col gap-1 text-sm font-semibold">
         To
-        <input name="to" type="email" required className="field" placeholder="name@org.org" />
+        <input name="to" type="email" required className="field" placeholder="name@org.org" list="contact-emails" autoComplete="off" />
+        <datalist id="contact-emails">
+          {(contacts ?? []).map((c) => <option key={c.email} value={c.email} label={c.org_name ?? undefined} />)}
+        </datalist>
       </label>
       <label className="flex flex-col gap-1 text-sm font-semibold">
         Organization (optional)
@@ -44,7 +54,7 @@ async function ComposeForm() {
         <textarea name="body" required rows={10} className="field" />
       </label>
       <p className="text-xs text-muted">
-        Sent from the outreach address. A &ldquo;reply STOP&rdquo; line is added automatically.
+        Sent from the outreach address. Your signature is added automatically.
         {needsApproval && " An admin checks it before it goes out."}
       </p>
     </SendForm>
