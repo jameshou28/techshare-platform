@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isEmail, replySubject, textToHtml, threadingHeaders, withFooter } from "./compose.ts";
+import { buildEmail, isEmail, replySubject, textToHtml, threadingHeaders, withFooter } from "./compose.ts";
 
 test("reply subject gets one Re:", () => {
   assert.equal(replySubject("Partnership"), "Re: Partnership");
@@ -33,4 +33,15 @@ test("email check", () => {
   assert.equal(isEmail("maria@riverside-library.org"), true);
   assert.equal(isEmail("o'brien@x.org"), true);
   for (const bad of ["Maria <m@x.org>", "nope", "a,b@c.com", "x@y.com,", "x@y.com.", 'a"b@c.com', "a;b@c.com"]) assert.equal(isEmail(bad), false, bad);
+});
+
+test("every email gets the sender's signature and the STOP footer", () => {
+  const { text, html } = buildEmail({ body: "Hi there", senderName: "Pat <Lee>", assetBase: "https://app.example" });
+  assert.match(text, /^Hi there\n\nPat <Lee>\nThe TechShare Project\ntechshareproject.org\n\n--\nReply STOP/);
+  assert.match(html, /^<p>Hi there<\/p>/);
+  assert.match(html, /Pat &lt;Lee&gt;/, "name is escaped");
+  assert.ok(!html.includes("Pat <Lee>"));
+  assert.match(html, /src="https:\/\/app.example\/email\/logo.png"/);
+  assert.match(html, /instagram.com\/techshareproject/);
+  assert.match(html, /Reply STOP/);
 });

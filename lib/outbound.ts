@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Member } from "./auth.ts";
 import { resend } from "./resend.ts";
-import { normalizeNewlines, replySubject, textToHtml, threadingHeaders, withFooter } from "./compose.ts";
+import { buildEmail, normalizeNewlines, replySubject, threadingHeaders } from "./compose.ts";
 import { notifyApprovers, notifyAuthor, notifyLater, notifySent } from "./notify.ts";
 import { scanOutgoing } from "./scan.ts";
 import { decide, type ScanResult } from "./scan-rules.ts";
@@ -195,7 +195,9 @@ type Who = { sentBy: string; senderName: string; approvedBy: string | null; scan
 // attempt hits a duplicate key on the thread and the message instead of recording the email twice.
 async function deliver(d: Draft, who: Who, outboxId?: string): Promise<SendResult> {
   const ownId = `<${outboxId ?? crypto.randomUUID()}@${process.env.MAIL_DOMAIN}>`;
-  const text = withFooter(d.body, process.env.ORG_MAILING_ADDRESS);
+  const { text, html } = buildEmail({
+    body: d.body, senderName: who.senderName, mailingAddress: process.env.ORG_MAILING_ADDRESS, assetBase: process.env.APP_URL!,
+  });
 
   const { data: sent, error: sendErr } = await resend.emails.send(
     {
@@ -203,7 +205,7 @@ async function deliver(d: Draft, who: Who, outboxId?: string): Promise<SendResul
       to: [d.contact.email],
       subject: d.subject,
       text,
-      html: textToHtml(text),
+      html,
       headers: threadingHeaders(d.priorIds, ownId),
     },
     outboxId ? { idempotencyKey: `outbox/${outboxId}` } : undefined,
@@ -268,6 +270,9 @@ async function deliver(d: Draft, who: Who, outboxId?: string): Promise<SendResul
   if (contact.stage === "new") contactPatch.stage = "contacted";
   if (d.orgName && !contact.org_name) contactPatch.org_name = d.orgName; // compose to a known contact with no org yet
   if (Object.keys(contactPatch).length) await db.from("contacts").update({ ...contactPatch, updated_at: now }).eq("id", contact.id);
+  // Whoever writes on an unowned thread owns it (the author, for approved emails). Best-effort, like the above.
+  const { count: owners } = await db.from("thread_assignees").select("member_id", { count: "exact", head: true }).eq("thread_id", threadId);
+  if (owners === 0) await db.from("thread_assignees").upsert({ thread_id: threadId, member_id: who.sentBy }, { ignoreDuplicates: true });
 
   const sentThread = threadId;
   notifyLater(() => notifySent(sentThread, { by: [who.sentBy, who.approvedBy], byName: who.senderName, to: contact.email, body: d.body }));

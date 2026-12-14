@@ -6,7 +6,9 @@ import { EmailBody } from "@/components/EmailBody";
 import { LocalTime } from "@/components/LocalTime";
 import { StatusChip } from "@/components/LabelChip";
 import { SendForm } from "@/components/SendForm";
+import { SubmitButton } from "@/components/SubmitButton";
 import { replyAction } from "../../send-actions";
+import { deleteThread } from "../../manage-actions";
 import { ThreadControls } from "./ThreadControls";
 
 type Params = Promise<{ id: string }>;
@@ -151,6 +153,17 @@ async function Thread({ params }: { params: Params }) {
               <textarea name="body" required rows={6} aria-label="Reply" className="field" />
             </SendForm>
           </section>
+        )}
+
+        {me.role === "admin" && (
+          <details className="text-sm">
+            <summary className="cursor-pointer text-red-800">Delete conversation…</summary>
+            <form action={deleteThread} className="mt-2 flex flex-wrap items-center gap-3">
+              <input type="hidden" name="threadId" value={thread.id} />
+              <span className="text-muted">Deletes every message in this thread for everyone. The contact stays. This can&apos;t be undone.</span>
+              <SubmitButton pendingText="Deleting…" className="btn border-red-800 bg-red-800 py-1 text-white">Delete for good</SubmitButton>
+            </form>
+          </details>
         )}
       </div>
       {contact && (

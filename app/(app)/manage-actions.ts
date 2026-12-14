@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { STAGES, THREAD_STATUSES } from "@/lib/enums";
-import { requireMember } from "@/lib/auth";
+import { requireAdmin, requireMember } from "@/lib/auth";
+import { redirect } from "next/navigation";
 import { notifyAssigned, notifyLater } from "@/lib/notify";
 import { check, supabaseServer } from "@/lib/supabase/server";
 
@@ -77,4 +78,15 @@ export async function toggleThreadLabel(formData: FormData) {
   if (formData.get("on") === "true") check(await db.from("thread_labels").upsert({ thread_id, label_id }, { ignoreDuplicates: true }));
   else check(await db.from("thread_labels").delete().eq("thread_id", thread_id).eq("label_id", label_id));
   revalidatePath(`/threads/${thread_id}`);
+}
+
+// Admins only (threads_delete policy, and requireAdmin for a clean redirect). Messages, assignees, labels,
+// waiting drafts and notification history go with the thread (on delete cascade); the contact and its
+// opt-out stay.
+export async function deleteThread(formData: FormData) {
+  await requireAdmin();
+  const db = await supabaseServer();
+  check(await db.from("threads").delete().eq("id", String(formData.get("threadId"))));
+  revalidatePath("/inbox");
+  redirect("/inbox");
 }
