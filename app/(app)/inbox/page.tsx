@@ -1,9 +1,13 @@
 import Link from "next/link";
+import { RefreshButton } from "@/components/RefreshButton";
 import { requireMember } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { LocalTime } from "@/components/LocalTime";
 import { LabelChip, StatusChip, type Label } from "@/components/LabelChip";
 import { THREAD_STATUSES } from "@/lib/enums";
+
+// Loads per-user data before showing anything (no Loading fallback; see app/(app)/layout.tsx).
+export const instant = false;
 
 type Search = Promise<{ view?: string; status?: string; label?: string }>;
 const VIEWS = ["mine", "unassigned", "all"] as const;
@@ -12,13 +16,14 @@ const STATUSES = [...THREAD_STATUSES, "any"] as const;
 export default function InboxPage({ searchParams }: { searchParams: Search }) {
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <p className="eyebrow">Shared outreach</p>
-        <h1 className="page-title">Inbox</h1>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="eyebrow">Shared outreach</p>
+          <h1 className="page-title">Inbox</h1>
+        </div>
+        <RefreshButton />
       </div>
-      <>
-        <ThreadList searchParams={searchParams} />
-      </>
+      <ThreadList searchParams={searchParams} />
     </div>
   );
 }

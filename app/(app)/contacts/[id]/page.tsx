@@ -8,6 +8,9 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { updateContact } from "../../manage-actions";
 import { STAGES } from "@/lib/enums";
 
+// Loads per-user data before showing anything (no Loading fallback; see app/(app)/layout.tsx).
+export const instant = false;
+
 type Params = Promise<{ id: string }>;
 
 export default function ContactPage({ params }: { params: Params }) {

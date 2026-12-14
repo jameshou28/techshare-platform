@@ -4,6 +4,9 @@ import { COLORS, LabelChip } from "@/components/LabelChip";
 import { SubmitButton } from "@/components/SubmitButton";
 import { createLabel, deleteLabel, saveLabelAccess } from "./actions";
 
+// Loads per-user data before showing anything (no Loading fallback; see app/(app)/layout.tsx).
+export const instant = false;
+
 type Search = Promise<{ taken?: string }>;
 
 export default function LabelsPage({ searchParams }: { searchParams: Search }) {

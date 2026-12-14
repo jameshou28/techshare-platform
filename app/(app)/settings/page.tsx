@@ -6,6 +6,9 @@ import { AgentTokenForm } from "./AgentTokenForm";
 import { LocalTime } from "@/components/LocalTime";
 import { CONFIRM_LINK_HOURS } from "@/lib/enums";
 
+// Loads per-user data before showing anything (no Loading fallback; see app/(app)/layout.tsx).
+export const instant = false;
+
 type Search = Promise<{ sent?: string; confirmed?: string; saved?: string; named?: string; error?: string }>;
 
 const ERRORS: Record<string, string> = {
@@ -98,6 +101,11 @@ async function AgentTokens() {
         {me.role !== "admin" && me.needs_approval
           ? " Like yours, its emails wait for an admin's OK."
           : " Its first email waits for an admin's OK. After that it sends on its own, unless the safety scan flags something."}
+      </p>
+      <p>
+        <strong>claude.ai:</strong> go to Settings → Connectors → Add custom connector, and paste{" "}
+        <code className="font-mono text-xs break-all">{`${process.env.APP_URL}/api/mcp`}</code>. It asks you to sign in here and
+        click Allow, so no token needed. For other agents, make a token:
       </p>
       <AgentTokenForm endpoint={`${process.env.APP_URL}/api/mcp`} />
       {(tokens ?? []).length > 0 && (

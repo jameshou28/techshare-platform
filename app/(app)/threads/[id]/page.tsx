@@ -11,6 +11,9 @@ import { replyAction } from "../../send-actions";
 import { deleteThread } from "../../manage-actions";
 import { ThreadControls } from "./ThreadControls";
 
+// Loads per-user data before showing anything (no Loading fallback; see app/(app)/layout.tsx).
+export const instant = false;
+
 type Params = Promise<{ id: string }>;
 
 export default function ThreadPage({ params }: { params: Params }) {

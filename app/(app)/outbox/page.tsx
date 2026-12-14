@@ -6,6 +6,9 @@ import { SubmitButton } from "@/components/SubmitButton";
 import type { ScanResult } from "@/lib/scan-rules";
 import { approve, removeDraft, sendBack } from "./actions";
 
+// Loads per-user data before showing anything (no Loading fallback; see app/(app)/layout.tsx).
+export const instant = false;
+
 // Admins: "Approvals", every email waiting for an OK. Members: "Outbox", their own waiting and sent-back emails.
 export default function OutboxPage() {
   return (

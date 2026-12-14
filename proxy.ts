@@ -24,11 +24,13 @@ export async function proxy(request: NextRequest) {
 
   const { data } = await supabase.auth.getClaims();
   const path = request.nextUrl.pathname;
-  const isPublic = path.startsWith("/login") || path.startsWith("/auth");
+  const isPublic = path.startsWith("/login") || path.startsWith("/auth") || path.startsWith("/.well-known");
 
   if (!data?.claims && !isPublic) {
+    // Come back here after signing in (e.g. an agent's Allow page); /login carries it through the email link.
     const url = request.nextUrl.clone();
     url.pathname = "/login";
+    url.search = path === "/" || path === "/inbox" ? "" : `?next=${encodeURIComponent(path + request.nextUrl.search)}`;
     return NextResponse.redirect(url);
   }
   return response;

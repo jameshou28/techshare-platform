@@ -3,6 +3,9 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { SendForm } from "@/components/SendForm";
 import { composeAction } from "../send-actions";
 
+// Loads per-user data before showing anything (no Loading fallback; see app/(app)/layout.tsx).
+export const instant = false;
+
 export default function ComposePage() {
   return (
     <div className="flex max-w-3xl flex-col gap-6">

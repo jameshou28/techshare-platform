@@ -4,6 +4,9 @@ import { supabaseServer } from "@/lib/supabase/server";
 import { LocalTime } from "@/components/LocalTime";
 import { STAGES as ALL_STAGES } from "@/lib/enums";
 
+// Loads per-user data before showing anything (no Loading fallback; see app/(app)/layout.tsx).
+export const instant = false;
+
 const STAGES = ["all", ...ALL_STAGES] as const;
 type Search = Promise<{ stage?: string }>;
 

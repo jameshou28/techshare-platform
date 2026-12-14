@@ -193,3 +193,12 @@ await assert.rejects(asUser(strangerUid, () => db.query(`insert into access_requ
 assert.equal((await asUser(volUid, () => db.query(`update access_requests set status='approved'`))).affectedRows, 0, "members can't approve");
 assert.equal((await asUser(adminUid, () => db.query(`update access_requests set status='blocked' where email='joiner@x.org'`))).affectedRows, 1, "admins decide");
 await db.query(`insert into access_requests (email, name) values ('joiner@x.org', 'Again')`); // not pending any more, so allowed
+
+// OAuth (0012): server-only tables. Nobody signed in can read or write them.
+await db.query(`insert into oauth_clients (client_id, client_name, redirect_uris) values ('c1', 'Claude', '{https://claude.ai/api/mcp/auth_callback}')`);
+await db.query(`insert into oauth_codes (code_hash, client_id, client_name, member_id, redirect_uri, code_challenge, expires_at) values ('h', 'c1', 'Claude', $1, 'https://claude.ai/api/mcp/auth_callback', 'x', now() + interval '10 minutes')`, [adminId]);
+for (const t of ["oauth_clients", "oauth_codes"]) {
+  assert.equal((await asUser(adminUid, () => db.query(`select * from ${t}`))).rows.length, 0, `${t} hidden even from admins`);
+  assert.equal((await asUser(adminUid, () => db.query(`delete from ${t}`))).affectedRows, 0, `${t} can't be deleted from`);
+}
+await assert.rejects(asUser(volUid, () => db.query(`insert into oauth_clients (client_id, client_name, redirect_uris) values ('c2', 'x', '{}')`)), "members can't register clients directly");
