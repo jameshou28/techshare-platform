@@ -5,7 +5,7 @@ import { threadingHeaders } from "./compose.ts";
 import { resend } from "./resend.ts";
 import { supabaseAdmin } from "./supabase/server.ts";
 import {
-  approvalRequestText, confirmAddressText, pickRecipients, reviewResultText, snippet, threadSubject, updateText,
+  accessRequestText, approvalRequestText, confirmAddressText, pickRecipients, reviewResultText, snippet, threadSubject, updateText, welcomeText,
   type NotifyMember,
 } from "./notify-rules.ts";
 
@@ -87,6 +87,28 @@ export async function notifyAuthor(p: {
 }
 
 // The link that confirms a personal notification address. Goes only to the new address.
+// Someone asked to join: tell every active admin, as its own email (not part of any thread).
+export async function notifyAccessRequest(p: { name: string; email: string; note: string | null }): Promise<string[]> {
+  const db = supabaseAdmin();
+  const { data: admins } = await db.from("members").select("id, email").eq("role", "admin").eq("active", true);
+  return notifyMembers(db, admins ?? [], {
+    threadId: null,
+    subject: `Join request: ${p.name}`,
+    text: accessRequestText({ ...p, url: `${process.env.APP_URL}/admin/members` }),
+  });
+}
+
+// An approved request: tell the person they can sign in now.
+export async function sendWelcome(to: string, name: string): Promise<void> {
+  const { error } = await resend.emails.send({
+    from: from(),
+    to: [to],
+    subject: "You're in: TechShare Outreach",
+    text: welcomeText({ name, url: `${process.env.APP_URL}/login` }),
+  });
+  if (error) throw new Error(`welcome email failed: ${error.message}`);
+}
+
 export async function sendConfirmation(to: string, name: string, url: string): Promise<void> {
   const { error } = await resend.emails.send({
     from: from(),

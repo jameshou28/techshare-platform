@@ -20,6 +20,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     if (isAdmin) q = q.in("status", ["pending", "sending"]);
     waiting = (await q).count ?? 0;
   }
+  // Admins: people asking to join.
+  const joining = isAdmin
+    ? (await (await supabaseServer()).from("access_requests").select("id", { count: "exact", head: true }).eq("status", "pending")).count ?? 0
+    : 0;
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -39,7 +43,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 {waiting > 0 && <span className="ml-1.5 rounded-full bg-ink px-1.5 py-0.5 text-[0.7rem] tracking-normal text-paper">{waiting}</span>}
               </NavLink>
             )}
-            {isAdmin && <NavLink href="/admin/members">Members</NavLink>}
+            {isAdmin && (
+        <NavLink href="/admin/members">
+          Members
+          {joining > 0 && <span className="ml-1.5 rounded-full bg-ink px-1.5 py-0.5 text-[0.7rem] tracking-normal text-paper">{joining}</span>}
+        </NavLink>
+      )}
             {isAdmin && <NavLink href="/admin/labels">Labels</NavLink>}
           </nav>
           <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">

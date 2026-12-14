@@ -183,3 +183,13 @@ await assert.rejects(asUser(volUid, () => db.query(`insert into api_tokens (memb
 assert.equal((await asUser(volUid, () => db.query(`delete from api_tokens where token_hash='h2'`))).affectedRows, 0, "can't revoke someone else's");
 assert.equal((await asUser(volUid, () => db.query(`delete from api_tokens where token_hash='h1'`))).affectedRows, 1, "revokes their own");
 assert.equal((await asUser(adminUid, () => db.query(`update api_tokens set member_id=$1`, [volId]))).affectedRows, 0, "nobody can reassign a token");
+
+// Join requests (0011): the server creates them; only admins read and decide; one pending per address.
+await db.query(`insert into access_requests (email, name) values ('joiner@x.org', 'Joiner')`);
+await assert.rejects(db.query(`insert into access_requests (email, name) values ('joiner@x.org', 'Again')`), "one pending request per address");
+assert.equal((await asUser(volUid, () => db.query(`select id from access_requests`))).rows.length, 0, "members can't see requests");
+assert.equal((await asUser(strangerUid, () => db.query(`select id from access_requests`))).rows.length, 0, "strangers can't either");
+await assert.rejects(asUser(strangerUid, () => db.query(`insert into access_requests (email, name) values ('x@y.org', 'X')`)), "nobody inserts directly");
+assert.equal((await asUser(volUid, () => db.query(`update access_requests set status='approved'`))).affectedRows, 0, "members can't approve");
+assert.equal((await asUser(adminUid, () => db.query(`update access_requests set status='blocked' where email='joiner@x.org'`))).affectedRows, 1, "admins decide");
+await db.query(`insert into access_requests (email, name) values ('joiner@x.org', 'Again')`); // not pending any more, so allowed

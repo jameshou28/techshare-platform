@@ -1,23 +1,24 @@
 import { requireAdmin } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { SubmitButton } from "@/components/SubmitButton";
-import { inviteMember, setActive, setNeedsApproval, setRole } from "./actions";
+import { decideRequest, inviteMember, setActive, setNeedsApproval, setRole, unblock } from "./actions";
+import { LocalTime } from "@/components/LocalTime";
 
 export default function MembersPage() {
   return (
-    <>
-      <Members />
-    </>
+    <Members />
   );
 }
 
 async function Members() {
   const me = await requireAdmin();
   const supabase = await supabaseServer();
-  const { data: members } = await supabase
-    .from("members")
-    .select("id, email, name, role, active, user_id, needs_approval")
-    .order("created_at");
+  const [{ data: members }, { data: requests }] = await Promise.all([
+    supabase.from("members").select("id, email, name, role, active, user_id, needs_approval").order("created_at"),
+    supabase.from("access_requests").select("id, email, name, note, status, created_at").in("status", ["pending", "blocked"]).order("created_at"),
+  ]);
+  const pending = (requests ?? []).filter((r) => r.status === "pending");
+  const blocked = (requests ?? []).filter((r) => r.status === "blocked");
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">
@@ -25,6 +26,31 @@ async function Members() {
         <p className="eyebrow">Admin</p>
         <h1 className="page-title">Members</h1>
       </div>
+
+      {pending.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="font-display text-xl font-bold">Asking to join</h2>
+          {pending.map((r) => (
+            <div key={r.id} className="card flex flex-col gap-3 p-4 text-sm">
+              <div className="flex flex-wrap justify-between gap-2">
+                <span><strong>{r.name}</strong> <span className="text-muted">{r.email}</span></span>
+                <span className="text-muted"><LocalTime iso={r.created_at} /></span>
+              </div>
+              {r.note && <p className="border-l-2 border-line pl-3">{r.note}</p>}
+              <form action={decideRequest} className="flex flex-wrap items-center gap-3">
+                <input type="hidden" name="id" value={r.id} />
+                <button name="decision" value="approve" className="btn btn-primary">Approve</button>
+                <button name="decision" value="reject" className="btn btn-secondary">Reject</button>
+                <button name="decision" value="block" className="text-sm font-semibold text-red-800 underline underline-offset-4">Reject and block</button>
+              </form>
+            </div>
+          ))}
+          <p className="text-xs text-muted">
+            Approving adds them as a member and emails them a sign-in link. Rejecting sends nothing. Blocking also stops that
+            address from asking again.
+          </p>
+        </section>
+      )}
 
       <form action={inviteMember} className="card flex flex-wrap items-end gap-3 p-4">
         <label className="flex flex-col gap-1 text-sm font-semibold">
@@ -108,6 +134,22 @@ async function Members() {
           </tbody>
         </table>
       </div>
+      {blocked.length > 0 && (
+        <details className="text-sm">
+          <summary className="cursor-pointer font-semibold">Blocked addresses ({blocked.length})</summary>
+          <ul className="mt-2 flex flex-col divide-y divide-line border border-line">
+            {blocked.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+                <span>{r.name} <span className="text-muted">{r.email}</span></span>
+                <form action={unblock}>
+                  <input type="hidden" name="id" value={r.id} />
+                  <SubmitButton pendingText="Unblocking…" className="btn btn-secondary py-1 text-xs">Unblock</SubmitButton>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }
