@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
 import { requireMember } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { EmailBody } from "@/components/EmailBody";
@@ -16,9 +15,9 @@ export default function ThreadPage({ params }: { params: Params }) {
   return (
     <div className="flex flex-col gap-4">
       <Link href="/inbox" className="text-sm font-semibold text-sage-dark hover:underline">← Inbox</Link>
-      <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+      <>
         <Thread params={params} />
-      </Suspense>
+      </>
     </div>
   );
 }

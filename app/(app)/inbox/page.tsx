@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { requireMember } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { LocalTime } from "@/components/LocalTime";
@@ -17,9 +16,9 @@ export default function InboxPage({ searchParams }: { searchParams: Search }) {
         <p className="eyebrow">Shared outreach</p>
         <h1 className="page-title">Inbox</h1>
       </div>
-      <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+      <>
         <ThreadList searchParams={searchParams} />
-      </Suspense>
+      </>
     </div>
   );
 }

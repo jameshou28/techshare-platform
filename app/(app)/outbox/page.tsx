@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Suspense } from "react";
 import { requireMember } from "@/lib/auth";
 import { check, supabaseServer } from "@/lib/supabase/server";
 import { LocalTime } from "@/components/LocalTime";
@@ -10,9 +9,9 @@ import { approve, removeDraft, sendBack } from "./actions";
 // Admins: "Approvals", every email waiting for an OK. Members: "Outbox", their own waiting and sent-back emails.
 export default function OutboxPage() {
   return (
-    <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+    <>
       <Outbox />
-    </Suspense>
+    </>
   );
 }
 

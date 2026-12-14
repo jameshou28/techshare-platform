@@ -5,6 +5,9 @@ import { NavLink } from "@/components/NavLink";
 import { supabaseServer } from "@/lib/supabase/server";
 
 // Every page under here is per-user and auth-gated, so there is no static shell to show first.
+// Pages render without a "Loading…" fallback on purpose: React holds a revealed fallback for at least 300ms
+// (FALLBACK_THROTTLE_MS), which made every click wait ~300ms even when the data took 30ms. Without one, a click
+// swaps straight to the new page as soon as it's ready.
 export const instant = false;
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {

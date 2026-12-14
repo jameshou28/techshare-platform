@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import { requireAdmin } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { SubmitButton } from "@/components/SubmitButton";
@@ -6,9 +5,9 @@ import { inviteMember, setActive, setNeedsApproval, setRole } from "./actions";
 
 export default function MembersPage() {
   return (
-    <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+    <>
       <Members />
-    </Suspense>
+    </>
   );
 }
 
