@@ -14,4 +14,6 @@ test("only mail to the outreach address is ingested", async () => {
   assert.deepEqual(await ingest(null as never, email, "outreach@x.org"), { skipped: "not_for_outreach" });
   await assert.rejects(ingest(reachedDb, { ...email, to: ["TechShare <Outreach@X.org>"] }, "outreach@x.org"), /db reached/);
   await assert.rejects(ingest(reachedDb, { ...email, received_for: ["outreach@x.org"] }, "outreach@x.org"), /db reached/);
+  // OUTREACH_FROM set with a display name still matches.
+  await assert.rejects(ingest(reachedDb, { ...email, to: ["outreach@x.org"] }, "The TechShare Project <outreach@x.org>"), /db reached/);
 });
