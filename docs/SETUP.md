@@ -14,7 +14,7 @@ Throughout this guide:
 
 Mail runs on a **`mail.` subdomain**, so none of this touches the root domain's existing email (for example, the Gmail account).
 
-**What you'll need:** a Resend account, a Supabase account, a Vercel account, a Google Cloud account, access to the domain's DNS, and Node 24 and Docker for local development.
+**What you'll need:** a Resend account, a Supabase account, a Vercel account, access to the domain's DNS, and Node 24 and Docker for local development.
 
 ---
 
@@ -23,7 +23,7 @@ Mail runs on a **`mail.` subdomain**, so none of this touches the root domain's 
 **Part 1: dev (personal domain)**
 - [ ] 1. Supabase project created, migrations run
 - [ ] 2. Supabase auth configured: URLs, invite-only hook, email via Resend SMTP
-- [ ] 3. Google sign-in configured
+- [ ] 3. (none: Google sign-in was removed)
 - [ ] 4. First admin added
 - [ ] 5. Resend domain verified for sending + receiving
 - [ ] 6. Gemini keys created
@@ -59,11 +59,11 @@ Mail runs on a **`mail.` subdomain**, so none of this touches the root domain's 
 
 **a. URLs:** **Authentication → URL Configuration**
 - Site URL: `APP_URL`
-- Redirect URLs: add `APP_URL/auth/callback` (Google) and `APP_URL/auth/confirm` (email links). Add the same two with `http://localhost:3000` too if you'll run the app locally against this project.
+- Redirect URLs: add `APP_URL/auth/confirm` (email links). Add `http://localhost:3000/auth/confirm` too if you'll run the app locally against this project.
 
 **b. Invite-only hook:** **Authentication → Hooks → Add hook → Before User Created**
 - Type: **Postgres function**. Schema: `public`. Function: `hook_invite_only`.
-- Enable it. This rejects any sign-up whose email isn't in `members`, for Google and email links alike.
+- Enable it. This rejects any sign-up whose email isn't in `members`, so only invited addresses can get a sign-in link.
 - Leave **"Allow new users to sign up"** turned **on** under **Authentication → Sign In / Providers**. The hook decides who gets in; with sign-ups off, even invited people couldn't create their account.
 - Leave **"Confirm email"** turned **on** (same page, under Email). Otherwise someone could sign up an invited address with a password before its owner first signs in, and keep using that password.
 
@@ -74,18 +74,9 @@ Mail runs on a **`mail.` subdomain**, so none of this touches the root domain's 
 - **Authentication → Emails → Templates:** in both **Magic link** and **Confirm signup**, replace the template with the contents of `supabase/templates/magic_link.html` (same text in both). Its link is verified by the app's server, so it works on a different device than the one that asked for it. The default link only works in the browser that asked, so a link opened on a phone fails with "Sign-in link expired or was already used".
 - **Authentication → Rate Limits:** raise "emails sent per hour" if needed (30 is plenty).
 
-### 3. Google sign-in
+### 3. (Removed) Google sign-in
 
-1. Go to [console.cloud.google.com](https://console.cloud.google.com) → create a project (for example `techshare-inbox`).
-2. **APIs & Services → OAuth consent screen** (also called "Google Auth Platform"):
-   - User type: **External**. App name: `TechShare Outreach`. Support email: yours.
-   - Scopes: only the defaults (`email`, `profile`, `openid`).
-   - **Audience: while the app is in "Testing", only the Google accounts you list as test users can sign in.** For dev, add yourself and your testers. For prod, click **Publish app**. With only the basic scopes, Google doesn't require a review.
-3. **APIs & Services → Credentials → Create credentials → OAuth client ID**
-   - Application type: **Web application**
-   - Authorized JavaScript origins: `APP_URL`
-   - Authorized redirect URIs: `https://<project-ref>.supabase.co/auth/v1/callback`. The exact URL is shown in Supabase's Google provider panel.
-4. In Supabase, go to **Authentication → Sign In / Providers → Google** → enable it, then paste the **Client ID** and **Client secret**.
+Sign-in is by email link only (decided 2026-12-13). Leave Supabase's Google provider off.
 
 ### 4. First admin
 
@@ -95,7 +86,7 @@ Supabase **SQL Editor**:
 insert into members (email, name, role) values ('you@example.com', 'Your Name', 'admin');
 ```
 
-The email must be lowercase. Sign in with that address (Google or email link), and invite everyone else from **Members** in the app.
+The email must be lowercase. Sign in with that address (email link), and invite everyone else from **Members** in the app.
 
 ### 5. Resend: sending and receiving
 
@@ -138,7 +129,7 @@ The email must be lowercase. Sign in with that address (Google or email link), a
    **Never set** `RESEND_BASE_URL` or `GEMINI_BASE_URL` on Vercel. They point the app at local fake servers.
 3. Deploy. Your `APP_URL` is the **production** URL (`<project>.vercel.app`), which stays the same between deploys.
    - **Don't** point Resend at a *preview* URL. Previews change with every deploy and are behind Vercel's login, so Resend's webhook would be blocked.
-4. If `APP_URL` changed, update Supabase (step 2a) and Google (step 3) to match.
+4. If `APP_URL` changed, update Supabase (step 2a) to match.
 
 ### 8. Resend webhook
 
@@ -159,7 +150,7 @@ Auto-deleting merged branches is already turned on.
 
 Run through these in order:
 
-1. **Sign in:** your admin email signs in with Google and with an email link. Request an email link on your computer and open it on your phone: it should sign the phone in. An email that wasn't invited is rejected, and no account appears under Supabase **Authentication → Users**.
+1. **Sign in:** your admin email signs in with an email link. Request an email link on your computer and open it on your phone: it should sign the phone in. An email that wasn't invited is rejected, and no account appears under Supabase **Authentication → Users**.
 2. **Inbound:** from a personal Gmail, email `OUTREACH_FROM`. It shows up in **Inbox** within seconds, with the right sender, subject and body.
 3. **Reply:** reply from the app. It arrives in the *same* Gmail conversation. Reply again from Gmail and it lands in the *same* thread in the app.
    - This step also checks whether Resend keeps our custom Message-ID. If the Gmail reply creates a new thread instead, report it: matching by subject is a fallback, but threading should be fixed.
@@ -179,7 +170,6 @@ Run through these in order:
 Same steps, with separate projects so dev keeps working for testing:
 
 1. **Supabase:** a new project, `techshare-inbox`. Run all migrations, then do steps 2 and 4. **Don't** reuse the dev database.
-2. **Google:** add the prod `APP_URL` and the new Supabase callback URL to the same OAuth client (or make a new one), and **publish** the consent screen.
 3. **Resend:** add `mail.techshareproject.org` (step 5). Whoever manages techshareproject.org's DNS adds the records. Use a separate API key for prod.
 4. **Vercel:** a second project, `techshare-inbox`, from the same repo, with prod env vars (step 7). Optionally add a custom domain such as `inbox.techshareproject.org`, and use that as `APP_URL`.
 5. **Resend webhook** for the prod URL (step 8).
@@ -232,7 +222,6 @@ npm run dev
 - Add yourself as admin in Studio (`http://127.0.0.1:55323`, SQL editor) with the insert from step 4.
 - Sign in with an email link. The email arrives in Mailpit at `http://127.0.0.1:55324`.
 - To simulate inbound mail, put `mock-fixtures/<id>.json` (fields: `from`, `to`, `subject`, `text`, `html`, `headers`, `message_id`) and POST a signed `email.received` webhook for `<id>`.
-- For Google sign-in locally, put `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` / `_SECRET` in `supabase/.env` and add `http://127.0.0.1:55321/auth/v1/callback` as a redirect URI on the Google client.
 
 Checks (same as CI): `npm run lint && npm run typecheck && npm test && npm run build`.
 Don't run `npm run build` while `npm run dev` is running: they share `.next/` and the dev server breaks until restarted.

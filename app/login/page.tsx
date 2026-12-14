@@ -1,11 +1,9 @@
 import { Suspense } from "react";
 import { SubmitButton } from "@/components/SubmitButton";
-import { signInWithEmail, signInWithGoogle } from "./actions";
+import { signInWithEmail } from "./actions";
 
 const ERRORS: Record<string, string> = {
-  not_invited: "That account hasn't been invited. Ask a TechShare admin for access.",
   not_member: "Your access has been removed or not set up yet. Ask a TechShare admin.",
-  oauth: "Couldn't start Google sign-in. Try again.",
   callback: "Sign-in link expired or was already used. Try again.",
   email: "Enter a valid email address.",
 };
@@ -59,18 +57,10 @@ export default function LoginPage({ searchParams }: { searchParams: Params }) {
             <Banner searchParams={searchParams} />
           </Suspense>
 
-          <form action={signInWithGoogle}>
-            <SubmitButton pendingText="Opening Google…" className="btn btn-primary w-full py-2.5">Sign in with Google</SubmitButton>
-          </form>
-
-          <div className="flex items-center gap-3 text-xs text-muted">
-            <span className="h-px flex-1 bg-line" />or get a link by email<span className="h-px flex-1 bg-line" />
-          </div>
-
           <form action={signInWithEmail} className="flex flex-col gap-2">
             <label htmlFor="email" className="text-sm font-semibold">Email</label>
             <input id="email" name="email" type="email" required autoComplete="email" className="field" />
-            <SubmitButton pendingText="Sending…" className="btn btn-secondary py-2">Email me a link</SubmitButton>
+            <SubmitButton pendingText="Sending…" className="btn btn-primary py-2.5">Email me a link</SubmitButton>
           </form>
         </div>
       </section>
