@@ -165,6 +165,15 @@ Run through these in order:
 
 ---
 
+## AI agents (MCP)
+
+Volunteers can connect their own AI agent (Claude Code, Claude Desktop, Cursor, or anything that speaks MCP over HTTP) to `APP_URL/api/mcp`. Each person makes a personal access token under **Settings → AI agents**; the token is shown once.
+
+- Claude Code: `claude mcp add --transport http techshare APP_URL/api/mcp --header "Authorization: Bearer <token>"`
+- Others: an HTTP MCP server with the header `Authorization: Bearer <token>`.
+
+The agent acts as that member: it sees only what they can see, and its emails are signed with their name, go through the safety scan, and wait for approval if theirs do. Tools: `whoami`, `list_threads`, `read_thread`, `list_contacts`, `list_members`, `list_labels`, `send_reply`, `send_email`, `set_thread_status`, `assign_thread`, `label_thread`, `update_contact`. Revoking the token or deactivating the member cuts the agent off immediately. Needs migration `0010_agent_tokens.sql`.
+
 ## Part 2: prod (techshareproject.org)
 
 Same steps, with separate projects so dev keeps working for testing:

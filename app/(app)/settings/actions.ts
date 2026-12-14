@@ -6,7 +6,9 @@ import { requireMember } from "@/lib/auth";
 import { isEmail } from "@/lib/compose";
 import { sendConfirmation } from "@/lib/notify";
 import { tokenHash } from "@/lib/notify-rules";
-import { supabaseAdmin } from "@/lib/supabase/server";
+import { check, supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
+import { newAgentToken } from "@/lib/agent-auth";
+import { revalidatePath } from "next/cache";
 import { CONFIRM_LINK_HOURS } from "@/lib/enums";
 
 // Writes use the service role, always on the caller's own row: members can't write notify_prefs
@@ -44,4 +46,23 @@ export async function resetNotifyEmail() {
     .from("notify_prefs")
     .upsert({ member_id: me.id, email: null, pending_email: null, token_hash: null, token_expires_at: null });
   redirect(error ? "/settings?error=save" : "/settings?saved=1");
+}
+
+// Personal access tokens for AI agents (/api/mcp). The token is returned once, for the page to show; only its
+// hash is stored. Made with the service role (members can't insert api_tokens); revoked by the member under RLS.
+export async function createAgentToken(_prev: { token?: string; error?: string }, formData: FormData): Promise<{ token?: string; error?: string }> {
+  const me = await requireMember();
+  const name = String(formData.get("name") ?? "").trim().slice(0, 60);
+  if (!name) return { error: "Give it a name, like \"Claude on my laptop\"." };
+  const token = newAgentToken();
+  const { error } = await supabaseAdmin().from("api_tokens").insert({ member_id: me.id, name, token_hash: tokenHash(token) });
+  if (error) return { error: "Couldn't create the token. Try again." };
+  revalidatePath("/settings");
+  return { token };
+}
+
+export async function revokeAgentToken(formData: FormData) {
+  await requireMember();
+  check(await (await supabaseServer()).from("api_tokens").delete().eq("id", String(formData.get("id"))));
+  revalidatePath("/settings");
 }

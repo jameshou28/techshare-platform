@@ -174,3 +174,12 @@ await db.query(`update auth.users set email = 'pending2@x.org' where id = $1`, [
 assert.equal((await one(`select encrypted_password from auth.users where id = $1`, [pre])).encrypted_password, "later", "only the first confirmation touches it");
 
 test("migrations + RLS + auth hook", () => {}); // assertions above run at import; any failure fails this file
+
+// Agent tokens (0010): a member sees and revokes only their own; nobody creates them except the server.
+await db.query(`insert into api_tokens (member_id, name, token_hash) values ($1, 'vol laptop', 'h1'), ($2, 'admin laptop', 'h2')`, [volId, adminId]);
+assert.deepEqual((await asUser(volUid, () => db.query(`select name from api_tokens`))).rows, [{ name: "vol laptop" }], "members see only their own tokens");
+assert.deepEqual((await asUser(adminUid, () => db.query(`select name from api_tokens`))).rows, [{ name: "admin laptop" }], "admins too");
+await assert.rejects(asUser(volUid, () => db.query(`insert into api_tokens (member_id, name, token_hash) values ($1, 'x', 'h3')`, [volId])), "members can't mint tokens directly");
+assert.equal((await asUser(volUid, () => db.query(`delete from api_tokens where token_hash='h2'`))).affectedRows, 0, "can't revoke someone else's");
+assert.equal((await asUser(volUid, () => db.query(`delete from api_tokens where token_hash='h1'`))).affectedRows, 1, "revokes their own");
+assert.equal((await asUser(adminUid, () => db.query(`update api_tokens set member_id=$1`, [volId]))).affectedRows, 0, "nobody can reassign a token");

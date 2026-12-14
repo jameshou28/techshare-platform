@@ -18,7 +18,7 @@ export default function OutboxPage() {
 type Person = { name: string | null; email: string } | null;
 type Draft = {
   id: string; thread_id: string | null; to_addr: string; org_name: string | null; subject: string; body: string;
-  scan: ScanResult; status: "pending" | "sending" | "rejected"; error: string | null; review_note: string | null; created_at: string;
+  scan: ScanResult; status: "pending" | "sending" | "rejected"; error: string | null; review_note: string | null; created_at: string; token_id: string | null;
   author: Person; reviewer: Person;
 };
 
@@ -31,7 +31,7 @@ async function Outbox() {
   // RLS: admins get every draft, members only their own.
   let q = db
     .from("outbox")
-    .select("id, thread_id, to_addr, org_name, subject, body, scan, status, error, review_note, created_at, author:members!outbox_author_id_fkey(name, email), reviewer:members!outbox_reviewed_by_fkey(name, email)")
+    .select("id, thread_id, to_addr, org_name, subject, body, scan, status, error, review_note, created_at, token_id, author:members!outbox_author_id_fkey(name, email), reviewer:members!outbox_reviewed_by_fkey(name, email)")
     .order("created_at");
   if (isAdmin) q = q.in("status", ["pending", "sending"]);
   const { data } = check(await q); // an empty list must mean nothing is waiting, not that the query failed
@@ -71,11 +71,18 @@ async function Outbox() {
                   To {d.org_name ? `${d.org_name} (${d.to_addr})` : d.to_addr}
                   {isAdmin && ` · written by ${who(d.author)}`}
                 </p>
+                {isAdmin && d.token_id && (
+                  <p className="mt-1 text-xs text-muted">Written by {who(d.author)}&apos;s AI agent. Approving it also lets that agent send on its own when the safety scan passes.</p>
+                )}
               </div>
 
               {d.scan.verdict !== "ok" && (
                 <div className="border border-amber-700 bg-amber-50 p-3 text-amber-900">
-                  <p className="font-bold">The safety scan flagged this. {isAdmin ? who(d.author) : "You"} chose to send it anyway.</p>
+                  <p className="font-bold">
+                    {d.token_id
+                      ? "The safety scan flagged this, so it's held for review."
+                      : <>The safety scan flagged this. {isAdmin ? who(d.author) : "You"} chose to send it anyway.</>}
+                  </p>
                   <ul className="list-disc pl-5">
                     {d.scan.findings.map((f, i) => (
                       <li key={i}>

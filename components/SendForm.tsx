@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { startTransition, useActionState, useEffect, useRef } from "react";
 import type { ScanResult } from "@/lib/scan-rules";
 
@@ -8,8 +9,9 @@ export type FormState = {
   sent?: boolean;
   queued?: boolean; // waiting for an admin's approval
   scan?: ScanResult;
-  needs?: "confirm" | "admin";
+  needs?: "confirm" | "admin" | "existing";
   confirmToken?: string; // ties "send anyway" to the exact text that was scanned
+  existing?: { threadId: string | null; subject: string; lastMessageAt: string }; // already emailed this person
 };
 
 // Shared by reply and compose.
@@ -60,6 +62,18 @@ export function SendForm({
                 </li>
               ))}
             </ul>
+          )}
+          {state.needs === "existing" && state.existing && (
+            <>
+              <p>
+                Last conversation: &ldquo;{state.existing.subject || "(no subject)"}&rdquo;, {new Date(state.existing.lastMessageAt).toLocaleDateString()}.{" "}
+                {state.existing.threadId && <Link href={`/threads/${state.existing.threadId}`} className="font-semibold underline">Open it</Link>}
+              </p>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" name="allowExisting" />
+                Start a new conversation anyway
+              </label>
+            </>
           )}
           {state.needs === "confirm" && (
             // key: a new scan result starts unticked, so an old tick can't carry over to edited text

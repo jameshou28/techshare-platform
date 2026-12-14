@@ -17,7 +17,7 @@ export async function replyAction(_prev: FormState, formData: FormData): Promise
     { kind: "reply", threadId, body: String(formData.get("body") ?? "") },
     { confirmToken: formData.get("confirm") === "on" ? String(formData.get("confirmToken") ?? "") : undefined },
   );
-  if (!res.ok) return { error: res.error, scan: res.scan, needs: res.needs, confirmToken: res.confirmToken };
+  if (!res.ok) return { error: res.error, scan: res.scan, needs: res.needs, confirmToken: res.confirmToken, existing: res.existing };
   revalidatePath(`/threads/${threadId}`);
   return res.queued ? { queued: true } : { sent: true };
 }
@@ -36,8 +36,11 @@ export async function composeAction(_prev: FormState, formData: FormData): Promi
       subject: String(formData.get("subject") ?? ""),
       body: String(formData.get("body") ?? ""),
     },
-    { confirmToken: formData.get("confirm") === "on" ? String(formData.get("confirmToken") ?? "") : undefined },
+    {
+      confirmToken: formData.get("confirm") === "on" ? String(formData.get("confirmToken") ?? "") : undefined,
+      allowExisting: formData.get("allowExisting") === "on",
+    },
   );
-  if (!res.ok) return { error: res.error, scan: res.scan, needs: res.needs, confirmToken: res.confirmToken };
+  if (!res.ok) return { error: res.error, scan: res.scan, needs: res.needs, confirmToken: res.confirmToken, existing: res.existing };
   redirect(res.queued ? "/outbox" : `/threads/${res.threadId}`);
 }
