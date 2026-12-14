@@ -16,3 +16,8 @@ create index api_tokens_member_idx on api_tokens (member_id);
 alter table api_tokens enable row level security;
 create policy api_tokens_own on api_tokens for select to authenticated using (member_id = (select current_member_id()));
 create policy api_tokens_revoke on api_tokens for delete to authenticated using (member_id = (select current_member_id()));
+
+-- An agent's first email waits for a human: approving one draft it wrote sets trusted_at, and after that its
+-- emails go out on their own when the safety scan passes (flagged ones always wait). Server-written only.
+alter table api_tokens add column trusted_at timestamptz;
+alter table outbox add column token_id uuid references api_tokens (id) on delete set null;

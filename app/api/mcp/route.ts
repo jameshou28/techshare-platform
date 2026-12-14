@@ -20,16 +20,25 @@ const fail = (message: string) => ({ isError: true, content: [{ type: "text" as 
 const like = (s: string) => `%${s.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
 const id = z.uuid();
 
+const WHY_QUEUED = {
+  approval: "Your emails need an admin's approval, so it waits for one.",
+  agent_first: "This is the first email from this agent, so a person approves it first. Once one is approved, emails the safety scan passes go out on their own.",
+  flagged: "The safety scan flagged it, so a person reviews it before it goes out.",
+} as const;
+
 // What a send returned, in words an agent can act on.
 function sendOutcome(res: SendResult) {
-  if (res.ok) return json(res.queued ? { status: "queued_for_approval", note: "An admin approves it before it's sent." } : { status: "sent", thread_id: res.threadId });
-  if (res.needs === "confirm") {
+  if (res.ok) {
+    return json(res.queued ? { status: "waiting_for_approval", why: WHY_QUEUED[res.reason] } : { status: "sent", thread_id: res.threadId });
+  }
+  if (res.needs === "existing") {
     return json({
-      status: "needs_confirmation",
+      status: "already_contacted",
       error: res.error,
-      findings: res.scan?.findings,
-      confirm_token: res.confirmToken,
-      next: "Show these findings to your user. Only if they decide to send anyway, call again with the same text and this confirm_token.",
+      existing_thread: res.existing,
+      next: res.existing?.threadId
+        ? "Use send_reply on existing_thread.threadId instead. Only start a new conversation if your user explicitly asks; then call again with allow_existing_contact: true."
+        : "Tell your user. Only start a new conversation if they explicitly ask; then call again with allow_existing_contact: true.",
     });
   }
   return fail(res.error);
@@ -39,10 +48,15 @@ const handler = createMcpHandler(
   (server) => {
     server.registerTool(
       "whoami",
-      { title: "Who am I", description: "The member this token acts as, their role, and whether an admin approves their emails before sending." },
+      { title: "Who am I", description: "The member this token acts as, their role, and how this agent's emails get sent (approval needed or automatic)." },
       async (ctx) => {
-        const { me } = session(ctx);
-        return json({ id: me.id, name: me.name, email: me.email, role: me.role, emails_need_approval: me.role !== "admin" && me.needs_approval });
+        const { me, trusted } = session(ctx);
+        return json({
+          id: me.id, name: me.name, email: me.email, role: me.role,
+          emails_need_approval: me.role !== "admin" && me.needs_approval,
+          agent_trusted: trusted,
+          sending: !trusted ? WHY_QUEUED.agent_first : "Emails the safety scan passes go out on their own; flagged ones wait for a person.",
+        });
       },
     );
 
@@ -154,12 +168,12 @@ const handler = createMcpHandler(
       {
         title: "Reply on a thread",
         description:
-          "Replies to the thread's contact from the shared outreach address, signed with your name. If your emails need approval it waits for an admin instead of sending. A safety scan checks every email; if it flags something you get findings and a confirm_token instead.",
-        inputSchema: z.object({ thread_id: id, body: z.string().min(1).max(20000), confirm_token: z.string().optional() }),
+          "Replies to the thread's contact from the shared outreach address, signed with your name. Every email goes through a safety scan. It waits for a person to approve it if the scan flags it, if it's this agent's first email, or if your emails need approval; otherwise it's sent.",
+        inputSchema: z.object({ thread_id: id, body: z.string().min(1).max(20000) }),
       },
-      async ({ thread_id, body, confirm_token }, ctx) => {
-        const { db, me } = session(ctx);
-        return sendOutcome(await sendOutbound(db, me, { kind: "reply", threadId: thread_id, body }, { confirmToken: confirm_token }));
+      async ({ thread_id, body }, ctx) => {
+        const { db, me, tokenId, trusted } = session(ctx);
+        return sendOutcome(await sendOutbound(db, me, { kind: "reply", threadId: thread_id, body }, { agent: { tokenId, trusted } }));
       },
     );
 
@@ -167,20 +181,24 @@ const handler = createMcpHandler(
       "send_email",
       {
         title: "Start a conversation",
-        description: "Emails someone new (or an existing contact) as a new thread, from the shared outreach address, signed with your name. Same approval and safety-scan rules as send_reply.",
+        description:
+          "Starts a new conversation from the shared outreach address, signed with your name. Refuses if the team has already emailed this address (use send_reply on that thread instead) unless allow_existing_contact is true. Same safety-scan and approval rules as send_reply.",
         inputSchema: z.object({
           to: z.string().max(320),
           org_name: z.string().max(200).optional(),
           subject: z.string().min(1).max(300),
           body: z.string().min(1).max(20000),
-          confirm_token: z.string().optional(),
+          allow_existing_contact: z.boolean().default(false).describe("Only when your user explicitly wants a second, separate conversation."),
         }),
       },
-      async ({ to, org_name, subject, body, confirm_token }, ctx) => {
-        const { db, me } = session(ctx);
+      async ({ to, org_name, subject, body, allow_existing_contact }, ctx) => {
+        const { db, me, tokenId, trusted } = session(ctx);
         if (!isEmail(to.trim())) return fail("Use one plain email address, like name@org.org.");
         return sendOutcome(
-          await sendOutbound(db, me, { kind: "new", to: to.trim(), orgName: org_name?.trim() || null, subject, body }, { confirmToken: confirm_token }),
+          await sendOutbound(
+            db, me, { kind: "new", to: to.trim(), orgName: org_name?.trim() || null, subject, body },
+            { allowExisting: allow_existing_contact, agent: { tokenId, trusted } },
+          ),
         );
       },
     );

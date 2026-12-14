@@ -7,7 +7,7 @@ import { supabaseAdmin } from "./supabase/server.ts";
 // Personal access tokens for volunteers' AI agents (/api/mcp). Only the sha256 is stored (api_tokens).
 export const newAgentToken = () => `tsa_${randomBytes(32).toString("base64url")}`;
 
-export type AgentSession = { db: SupabaseClient; me: Member; tokenId: string };
+export type AgentSession = { db: SupabaseClient; me: Member; tokenId: string; trusted: boolean };
 
 // One Supabase session per token per server instance, reused until shortly before it expires.
 // ponytail: in-memory per instance; each cold instance signs in once.
@@ -21,7 +21,7 @@ export async function agentSession(token: string): Promise<AgentSession | null> 
   const admin = supabaseAdmin();
   const { data: row } = await admin
     .from("api_tokens")
-    .select("id, member:members!inner(id, email, name, role, needs_approval, active, user_id)")
+    .select("id, trusted_at, member:members!inner(id, email, name, role, needs_approval, active, user_id)")
     .eq("token_hash", hash)
     .maybeSingle();
   const m = row?.member as unknown as (Member & { active: boolean; user_id: string | null }) | undefined;
@@ -33,7 +33,8 @@ export async function agentSession(token: string): Promise<AgentSession | null> 
 
   const cached = sessions.get(hash);
   const me: Member = { id: m.id, email: m.email, name: m.name, role: m.role, needs_approval: m.needs_approval };
-  if (cached && cached.expiresAt > Date.now()) return { ...cached.session, me };
+  const trusted = !!row.trusted_at; // re-read every call: an admin approving its first email trusts it at once
+  if (cached && cached.expiresAt > Date.now()) return { ...cached.session, me, trusted };
 
   // A real session for the member, made server-side: an admin-generated sign-in link (nothing is emailed),
   // verified on the spot.
@@ -49,7 +50,7 @@ export async function agentSession(token: string): Promise<AgentSession | null> 
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: `Bearer ${auth.session.access_token}` } },
   });
-  const session = { db, me, tokenId: row.id as string };
+  const session = { db, me, tokenId: row.id as string, trusted };
   sessions.set(hash, { session, expiresAt: (auth.session.expires_at ?? 0) * 1000 - 120_000 });
   await admin.from("api_tokens").update({ last_used_at: new Date().toISOString() }).eq("id", row.id);
   return session;

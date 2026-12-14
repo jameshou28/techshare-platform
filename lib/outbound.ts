@@ -18,11 +18,21 @@ export type SendInput =
   | { kind: "new"; to: string; orgName: string | null; subject: string; body: string };
 
 // sent: the email went out even though something after it failed, so it must not be offered again.
-type Fail = { ok: false; error: string; scan?: ScanResult; needs?: "confirm" | "admin"; confirmToken?: string; sent?: boolean };
+// existing: a new conversation to someone the team has already emailed (see sendOutbound).
+type Fail = {
+  ok: false; error: string; scan?: ScanResult; needs?: "confirm" | "admin" | "existing"; confirmToken?: string; sent?: boolean;
+  existing?: { threadId: string | null; subject: string; lastMessageAt: string };
+};
+// Why an email is waiting for an admin: the member's approval setting, an agent's first email, or a scan flag.
+export type QueueReason = "approval" | "agent_first" | "flagged";
 export type SendResult =
   | { ok: true; queued: false; threadId: string }
-  | { ok: true; queued: true; threadId: string | null } // waiting for an admin
+  | { ok: true; queued: true; threadId: string | null; reason: QueueReason } // waiting for an admin
   | Fail;
+
+// An AI agent sending through a member's token (/api/mcp). Its emails aren't confirmed by a person, so a scan flag
+// sends them to an admin instead of asking, and so does its first email until an admin has approved one.
+export type AgentSender = { tokenId: string; trusted: boolean };
 
 // "Send anyway" only counts for the exact text that was scanned and shown; any edit needs a new confirmation.
 const contentToken = (subject: string, body: string) => tokenHash(`${subject}\n${body}`).slice(0, 32);
@@ -45,13 +55,23 @@ export async function sendOutbound(
   db: SupabaseClient,
   me: Member,
   input: SendInput,
-  opts: { confirmToken?: string } = {},
+  opts: { confirmToken?: string; allowExisting?: boolean; agent?: AgentSender } = {},
 ): Promise<SendResult> {
   const p = await prepare(db, input);
   if (!p.ok) return p;
   const d = p.draft;
+  if (input.kind === "new" && !opts.allowExisting) {
+    const dup = await alreadyContacted(d.contact.email, db);
+    if (dup) return dup;
+  }
 
   const scan = await scanOutgoing({ subject: d.subject, body: d.body, to: d.contact.email });
+  if (opts.agent) {
+    const reason: QueueReason | null =
+      scan.verdict !== "ok" ? "flagged" : me.role !== "admin" && me.needs_approval ? "approval" : !opts.agent.trusted ? "agent_first" : null;
+    if (reason) return queue(me, d, scan, reason, opts.agent.tokenId);
+    return deliver(d, { sentBy: me.id, senderName: me.name || me.email, approvedBy: null, scan, overrideBy: null });
+  }
   const token = contentToken(d.subject, d.body);
   const decision = decide(scan.verdict, { confirmed: opts.confirmToken === token, isAdmin: me.role === "admin" });
   if (!decision.send) {
@@ -64,8 +84,33 @@ export async function sendOutbound(
     return { ok: false, error, scan, needs: decision.needs, confirmToken: token };
   }
 
-  if (me.role !== "admin" && me.needs_approval) return queue(me, d, scan);
+  if (me.role !== "admin" && me.needs_approval) return queue(me, d, scan, "approval");
   return deliver(d, { sentBy: me.id, senderName: me.name || me.email, approvedBy: null, scan, overrideBy: decision.override ? me.id : null });
+}
+
+// Before a new conversation: has the team already emailed this address, or is an email to it waiting for approval?
+// Stops the same school getting cold-emailed twice. Looks at every thread, including ones a restricted label hides
+// from the sender (service role), but only links to one the sender can see.
+async function alreadyContacted(email: string, db: SupabaseClient): Promise<Fail | null> {
+  const admin = supabaseAdmin();
+  const { data: c } = await admin.from("contacts").select("id").eq("email", email).maybeSingle();
+  if (c) {
+    const { data: t } = await admin
+      .from("threads").select("id, subject, last_message_at").eq("contact_id", c.id)
+      .order("last_message_at", { ascending: false }).limit(1).maybeSingle();
+    if (t) {
+      const { data: visible } = await db.from("threads").select("id").eq("id", t.id).maybeSingle();
+      return {
+        ok: false, needs: "existing",
+        error: `The team has already emailed ${email}. Reply in that conversation instead of starting a new one.`,
+        existing: { threadId: visible ? t.id : null, subject: t.subject, lastMessageAt: t.last_message_at },
+      };
+    }
+  }
+  const { data: q } = await admin.from("outbox").select("subject, created_at").eq("to_addr", email).is("thread_id", null).limit(1).maybeSingle();
+  return q
+    ? { ok: false, needs: "existing", error: `An email to ${email} is already waiting for approval.`, existing: { threadId: null, subject: q.subject, lastMessageAt: q.created_at } }
+    : null;
 }
 
 // An approval holds its claim this long. Past it, the attempt is assumed to have died mid-send and another may take
@@ -85,7 +130,7 @@ export async function approveQueued(db: SupabaseClient, admin: Member, outboxId:
       .update({ status: "sending", claimed_at: claimedAt, error: null })
       .eq("id", outboxId)
       .or(`status.eq.pending,and(status.eq.sending,claimed_at.lt."${stale}")`)
-      .select("id, author_id, thread_id, to_addr, org_name, subject, body, scan, author:members!outbox_author_id_fkey(name, email, active)")
+      .select("id, author_id, thread_id, to_addr, org_name, subject, body, scan, token_id, author:members!outbox_author_id_fkey(name, email, active)")
       .maybeSingle(),
   );
   if (!q) return; // already sent, being sent, withdrawn or sent back
@@ -124,6 +169,8 @@ export async function approveQueued(db: SupabaseClient, admin: Member, outboxId:
   if (!res.ok) return release(res.error, res.sent);
 
   check(await db.from("outbox").delete().eq("id", q.id));
+  // An agent's email approved by a person: that agent may now send on its own (scan permitting).
+  if (q.token_id) await supabaseAdmin().from("api_tokens").update({ trusted_at: new Date().toISOString() }).eq("id", q.token_id).is("trusted_at", null);
   notifyLater(() => notifyAuthor({
     author: { id: q.author_id, email: author.email }, approved: true, reviewer: admin.name || admin.email,
     to: q.to_addr, subject: q.subject, note: null, body: q.body, threadId: res.threadId,
@@ -170,7 +217,7 @@ async function prepare(db: SupabaseClient, input: SendInput): Promise<{ ok: true
 
 // The service-role client writes the draft: members can't insert into outbox themselves
 // (0005_send_approval.sql), so the scan stored with a draft is always the one this server ran.
-async function queue(me: Member, d: Draft, scan: ScanResult): Promise<SendResult> {
+async function queue(me: Member, d: Draft, scan: ScanResult, reason: QueueReason, tokenId?: string): Promise<SendResult> {
   const { error } = await supabaseAdmin().from("outbox").insert({
     author_id: me.id,
     thread_id: d.threadId,
@@ -179,10 +226,11 @@ async function queue(me: Member, d: Draft, scan: ScanResult): Promise<SendResult
     subject: d.subject,
     body: d.body,
     scan,
+    token_id: tokenId ?? null,
   });
   if (error) return { ok: false, error: "Couldn't save it for approval. Try again." };
   notifyLater(() => notifyApprovers({ author: me.name || me.email, to: d.contact.email, subject: d.subject }));
-  return { ok: true, queued: true, threadId: d.threadId };
+  return { ok: true, queued: true, threadId: d.threadId, reason };
 }
 
 type Who = { sentBy: string; senderName: string; approvedBy: string | null; scan: ScanResult; overrideBy: string | null };

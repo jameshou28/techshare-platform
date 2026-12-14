@@ -93,8 +93,10 @@ async function AgentTokens() {
       <p>
         Connect an AI agent (Claude Code, Claude Desktop, Cursor and others that support MCP) to work in the inbox for you: read and
         sort threads, update contacts, and write emails. It acts as you and sees only what you can see. Emails it writes are signed
-        with your name, checked by the safety scan, and
-        {me.role !== "admin" && me.needs_approval ? " wait for an admin's approval, like yours do." : " sent like yours are."}
+        with your name and checked by the safety scan.
+        {me.role !== "admin" && me.needs_approval
+          ? " Like yours, they wait for an admin's approval."
+          : " Each agent's first email waits for an admin to approve it; after that, emails the scan passes go out on their own and flagged ones wait for review."}
       </p>
       <AgentTokenForm endpoint={`${process.env.APP_URL}/api/mcp`} />
       {(tokens ?? []).length > 0 && (
