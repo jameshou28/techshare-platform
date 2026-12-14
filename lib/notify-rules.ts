@@ -92,3 +92,27 @@ export function reviewResultText(p: {
     "Replying here won't reach anyone, so use the app.",
   ].join("\n");
 }
+
+// To admins: someone asked to join from the login page.
+export function accessRequestText(p: { name: string; email: string; note: string | null; url: string }): string {
+  return [
+    `${p.name} (${p.email}) wants to join TechShare Outreach.`,
+    ...(p.note ? ["", `Their note: ${p.note}`] : []),
+    "",
+    `Approve or reject: ${p.url}`,
+    "",
+    "--",
+    "You're getting this because you're a TechShare Outreach admin.",
+  ].join("\n");
+}
+
+// To the person once an admin lets them in.
+export function welcomeText(p: { name: string; url: string }): string {
+  return [
+    `Hi ${p.name},`,
+    "",
+    "You're in. An admin approved your request to join TechShare Outreach, the shared inbox for TechShare's outreach team.",
+    "",
+    `Sign in with this email address: ${p.url}`,
+  ].join("\n");
+}

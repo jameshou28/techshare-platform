@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { isEmail } from "@/lib/compose";
 import { check, supabaseServer } from "@/lib/supabase/server";
+import { notifyLater, sendWelcome } from "@/lib/notify";
 
 // All writes go through the signed-in client, so RLS (is_admin) is the real gate. A failed write throws (check).
 
@@ -51,5 +52,34 @@ export async function setNeedsApproval(formData: FormData) {
   await requireAdmin();
   const supabase = await supabaseServer();
   check(await supabase.from("members").update({ needs_approval: formData.get("on") === "true" }).eq("id", String(formData.get("id"))));
+  revalidatePath("/admin/members");
+}
+
+// Join requests from /login/request. Approving adds (or reactivates) them as a member, then emails them a link to
+// sign in. Rejecting sends nothing. Blocking also makes the request form quietly drop that address from now on.
+export async function decideRequest(formData: FormData) {
+  const me = await requireAdmin();
+  const id = String(formData.get("id"));
+  const decision = String(formData.get("decision"));
+  const status = decision === "approve" ? "approved" : decision === "block" ? "blocked" : "rejected";
+  const supabase = await supabaseServer();
+  const { data: req } = check(await supabase.from("access_requests").select("email, name, status").eq("id", id).maybeSingle());
+  if (!req || req.status !== "pending") return revalidatePath("/admin/members"); // someone else already decided
+
+  if (status === "approved") {
+    const { data: existing } = check(await supabase.from("members").select("id").eq("email", req.email).maybeSingle());
+    if (existing) check(await supabase.from("members").update({ active: true }).eq("id", existing.id));
+    else check(await supabase.from("members").insert({ email: req.email, name: req.name, role: "member" }));
+    notifyLater(() => sendWelcome(req.email, req.name));
+  }
+  check(await supabase.from("access_requests").update({ status, reviewed_by: me.id, reviewed_at: new Date().toISOString() }).eq("id", id).eq("status", "pending"));
+  revalidatePath("/admin/members");
+}
+
+// Lets a blocked address ask again (its request is kept as rejected).
+export async function unblock(formData: FormData) {
+  await requireAdmin();
+  const supabase = await supabaseServer();
+  check(await supabase.from("access_requests").update({ status: "rejected" }).eq("id", String(formData.get("id"))).eq("status", "blocked"));
   revalidatePath("/admin/members");
 }

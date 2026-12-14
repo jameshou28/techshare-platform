@@ -165,6 +165,10 @@ Run through these in order:
 
 ---
 
+## Join requests
+
+Anyone can ask to join from the login page ("Ask to join", `/login/request`). Every admin gets an email, and the request shows at the top of **Members** with Approve, Reject, and Reject and block. Approving adds the person as a member and emails them a sign-in link. Rejecting sends nothing. A blocked address can't ask again (the form still says thanks, so the block isn't revealed); unblock it from the list at the bottom of Members. A hidden trap field and a limit of 5 requests per network per hour keep bots out. Signing in still needs a members row, so nobody gets in until an admin approves. Needs migration `0011_access_requests.sql`.
+
 ## AI agents (MCP)
 
 Volunteers can connect their own AI agent (Claude Code, Claude Desktop, Cursor, or anything that speaks MCP over HTTP) to `APP_URL/api/mcp`. Each person makes a personal access token under **Settings → AI agents**; the token is shown once.

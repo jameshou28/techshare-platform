@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { approvalRequestText, confirmAddressText, pickRecipients, reviewResultText, snippet, threadSubject, tokenHash, updateText, type NotifyMember } from "./notify-rules.ts";
+import { accessRequestText, approvalRequestText, confirmAddressText, pickRecipients, reviewResultText, snippet, threadSubject, tokenHash, type NotifyMember, updateText, welcomeText } from "./notify-rules.ts";
 
 const m = (email: string, role: "admin" | "member" = "member", active = true): NotifyMember => ({ id: email, email, role, active });
 const admin = m("admin@x", "admin");
@@ -62,4 +62,11 @@ test("sent-back email carries the note and the text; approved one doesn't repeat
   assert.match(ok, /^Sam approved your email to maria@lib\.org, and it's been sent\.\n\nSubject: Hi\n\nOpen it:/);
   assert.doesNotMatch(ok, /Dear Maria/);
   assert.doesNotMatch(reviewResultText({ ...p, approved: false, note: null }), /Their note/);
+});
+
+test("join request and welcome emails", () => {
+  const t = accessRequestText({ name: "Jamie", email: "jamie@school.org", note: "Newark chapter", url: "https://app/admin/members" });
+  assert.match(t, /^Jamie \(jamie@school\.org\) wants to join TechShare Outreach\.\n\nTheir note: Newark chapter\n\nApprove or reject: https:\/\/app\/admin\/members\n/);
+  assert.doesNotMatch(accessRequestText({ name: "J", email: "j@x.org", note: null, url: "u" }), /Their note/);
+  assert.match(welcomeText({ name: "Jamie", url: "https://app/login" }), /^Hi Jamie,\n\nYou're in\..*\n\nSign in with this email address: https:\/\/app\/login$/s);
 });
