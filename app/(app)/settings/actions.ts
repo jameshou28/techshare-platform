@@ -66,3 +66,14 @@ export async function revokeAgentToken(formData: FormData) {
   check(await (await supabaseServer()).from("api_tokens").delete().eq("id", String(formData.get("id"))));
   revalidatePath("/settings");
 }
+
+// Your display name: shown to the team and signed at the bottom of your emails. Members can't write their own
+// members row (only admins can, under RLS), so the server updates just the name, on the caller's own row.
+export async function setDisplayName(formData: FormData) {
+  const me = await requireMember();
+  const name = String(formData.get("name") ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
+  if (!name) redirect("/settings?error=name");
+  const { error } = await supabaseAdmin().from("members").update({ name }).eq("id", me.id);
+  revalidatePath("/", "layout");
+  redirect(error ? "/settings?error=save" : "/settings?named=1");
+}

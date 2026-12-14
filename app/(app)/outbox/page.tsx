@@ -45,7 +45,7 @@ async function Outbox() {
       </div>
       <p className="text-sm text-muted">
         {isAdmin
-          ? "Emails from members who need an admin's OK. Approve sends it exactly as written. Send back returns it to the author with your note. Turn approval on or off per member under Members."
+          ? "Emails waiting for an admin's OK. Approving sends one exactly as written; sending it back returns it to the author with your note. Turn approval on or off for each person under Members."
           : "An admin checks your emails before they go out. They wait here until then, and you get an email when one is sent or sent back."}
       </p>
 

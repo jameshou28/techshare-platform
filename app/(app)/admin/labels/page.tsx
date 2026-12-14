@@ -31,9 +31,9 @@ async function Labels({ searchParams }: { searchParams: Search }) {
         <h1 className="page-title">Labels</h1>
       </div>
       <p className="text-sm text-muted">
-        Anyone can tag threads with normal labels. A <strong>restricted</strong> label hides its threads from every
-        member not ticked below (admins always see everything). Restricted with nobody ticked = admins only.
-        Only admins can add or remove restricted labels on a thread.
+        Anyone can put a normal label on a thread. A <strong>restricted</strong> label hides its threads from everyone
+        except the members ticked below, and with nobody ticked only admins see them. Admins see everything, and
+        they&apos;re the only ones who can add or remove a restricted label.
       </p>
 
       {taken && (
