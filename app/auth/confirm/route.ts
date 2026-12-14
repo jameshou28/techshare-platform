@@ -12,5 +12,10 @@ export async function GET(request: NextRequest) {
   const supabase = await supabaseServer();
   // "email" covers both the magic-link and the first-sign-in (confirm sign-up) emails.
   const { error } = await supabase.auth.verifyOtp({ type: "email", token_hash: tokenHash });
-  return NextResponse.redirect(error ? `${base}/login?error=callback` : `${base}/inbox`);
+  if (error) return NextResponse.redirect(`${base}/login?error=callback`);
+  // Back to where sign-in started (set by the login form; same browser only), else the inbox.
+  const next = request.cookies.get("after_login")?.value;
+  const res = NextResponse.redirect(`${base}${next?.startsWith("/") && !next.startsWith("//") ? next : "/inbox"}`);
+  res.cookies.delete("after_login");
+  return res;
 }

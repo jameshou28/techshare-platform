@@ -4,6 +4,9 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { decideRequest, inviteMember, setActive, setNeedsApproval, setRole, unblock } from "./actions";
 import { LocalTime } from "@/components/LocalTime";
 
+// Loads per-user data before showing anything (no Loading fallback; see app/(app)/layout.tsx).
+export const instant = false;
+
 export default function MembersPage() {
   return (
     <Members />

@@ -286,5 +286,6 @@ async function verifyToken(_req: Request, bearer?: string): Promise<AuthInfo | u
   return s ? { token: bearer, clientId: s.me.id, scopes: [], extra: { session: s } } : undefined;
 }
 
-const authed = withMcpAuth(handler, verifyToken, { required: true });
+// A 401 points clients at /.well-known/oauth-protected-resource, which is how claude.ai finds the Allow page.
+const authed = withMcpAuth(handler, verifyToken, { required: true, resourceMetadataPath: "/.well-known/oauth-protected-resource" });
 export { authed as GET, authed as POST };

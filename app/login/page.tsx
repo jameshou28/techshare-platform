@@ -9,7 +9,7 @@ const ERRORS: Record<string, string> = {
   email: "Enter a valid email address.",
 };
 
-type Params = Promise<{ error?: string; sent?: string }>;
+type Params = Promise<{ error?: string; sent?: string; next?: string }>;
 
 // Only the status banner depends on the URL, so the rest of the page prerenders.
 async function Banner({ searchParams }: { searchParams: Params }) {
@@ -44,6 +44,9 @@ export default function LoginPage({ searchParams }: { searchParams: Params }) {
       <form action={signInWithEmail} className="flex flex-col gap-2">
         <label htmlFor="email" className="text-sm font-semibold">Email</label>
         <input id="email" name="email" type="email" required autoComplete="email" className="field" />
+        <Suspense>
+          <NextField searchParams={searchParams} />
+        </Suspense>
         <SubmitButton pendingText="Sending…" className="btn btn-primary py-2.5">Email me a link</SubmitButton>
       </form>
       <p className="text-sm text-muted">
@@ -51,4 +54,10 @@ export default function LoginPage({ searchParams }: { searchParams: Params }) {
       </p>
     </div>
   );
+}
+
+// Carries ?next= (where the user was headed, e.g. an agent's Allow page) into the sign-in form.
+async function NextField({ searchParams }: { searchParams: Params }) {
+  const { next } = await searchParams;
+  return next ? <input type="hidden" name="next" value={next} /> : null;
 }

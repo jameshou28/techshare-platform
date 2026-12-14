@@ -173,6 +173,7 @@ Anyone can ask to join from the login page ("Ask to join", `/login/request`). Ev
 
 Volunteers can connect their own AI agent (Claude Code, Claude Desktop, Cursor, or anything that speaks MCP over HTTP) to `APP_URL/api/mcp`. Each person makes a personal access token under **Settings → AI agents**; the token is shown once.
 
+- claude.ai (and other apps that connect with OAuth): Settings → Connectors → Add custom connector → `APP_URL/api/mcp`. The app sends you to `/oauth/authorize` to sign in and click Allow, and gets a token that appears under Settings → AI agents. Only redirects to claude.ai, claude.com and localhost are accepted (`lib/oauth.ts`). Needs migration `0012_oauth.sql`.
 - Claude Code: `claude mcp add --transport http techshare APP_URL/api/mcp --header "Authorization: Bearer <token>"`
 - Others: an HTTP MCP server with the header `Authorization: Bearer <token>`.
 
