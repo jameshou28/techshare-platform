@@ -1,7 +1,9 @@
 import { requireMember } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { SubmitButton } from "@/components/SubmitButton";
-import { resetNotifyEmail, startNotifyEmail } from "./actions";
+import { resetNotifyEmail, revokeAgentToken, startNotifyEmail } from "./actions";
+import { AgentTokenForm } from "./AgentTokenForm";
+import { LocalTime } from "@/components/LocalTime";
 import { CONFIRM_LINK_HOURS } from "@/lib/enums";
 
 type Search = Promise<{ sent?: string; confirmed?: string; saved?: string; error?: string }>;
@@ -20,9 +22,8 @@ export default function SettingsPage({ searchParams }: { searchParams: Search })
         <p className="eyebrow">Your account</p>
         <h1 className="page-title">Settings</h1>
       </div>
-      <>
-        <Notifications searchParams={searchParams} />
-      </>
+      <Notifications searchParams={searchParams} />
+      <AgentTokens />
     </div>
   );
 }
@@ -72,6 +73,48 @@ async function Notifications({ searchParams }: { searchParams: Search }) {
             {personal ? "Use my sign-in address instead" : "Cancel the change"}
           </button>
         </form>
+      )}
+    </section>
+  );
+}
+
+// Personal access tokens for AI agents. An agent with one acts as you: it sees what you see, and its emails
+// follow your approval setting and the safety scan.
+async function AgentTokens() {
+  const me = await requireMember();
+  const { data: tokens } = await (await supabaseServer())
+    .from("api_tokens")
+    .select("id, name, created_at, last_used_at")
+    .eq("member_id", me.id)
+    .order("created_at", { ascending: false });
+  return (
+    <section className="card flex flex-col gap-4 p-6 text-sm">
+      <h2 className="font-display text-xl font-bold">AI agents</h2>
+      <p>
+        Connect an AI agent (Claude Code, Claude Desktop, Cursor and others that support MCP) to work in the inbox for you: read and
+        sort threads, update contacts, and write emails. It acts as you and sees only what you can see. Emails it writes are signed
+        with your name, checked by the safety scan, and
+        {me.role !== "admin" && me.needs_approval ? " wait for an admin's approval, like yours do." : " sent like yours are."}
+      </p>
+      <AgentTokenForm endpoint={`${process.env.APP_URL}/api/mcp`} />
+      {(tokens ?? []).length > 0 && (
+        <ul className="flex flex-col divide-y divide-line border border-line">
+          {(tokens ?? []).map((t) => (
+            <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+              <span>
+                <strong>{t.name}</strong>
+                <span className="text-muted">
+                  {" "}· created <LocalTime iso={t.created_at} />
+                  {t.last_used_at ? <> · last used <LocalTime iso={t.last_used_at} /></> : " · never used"}
+                </span>
+              </span>
+              <form action={revokeAgentToken}>
+                <input type="hidden" name="id" value={t.id} />
+                <SubmitButton pendingText="Revoking…" className="btn btn-secondary py-1 text-xs">Revoke</SubmitButton>
+              </form>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );
