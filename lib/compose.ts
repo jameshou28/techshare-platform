@@ -9,13 +9,15 @@ export function replySubject(subject: string): string {
 // Browsers submit textarea line breaks as \r\n.
 export const normalizeNewlines = (s: string) => s.replace(/\r\n?/g, "\n");
 
-// Every outbound email ends with an opt-out line, and the org's mailing address when one is set
-// (ORG_MAILING_ADDRESS, e.g. "The TechShare Project, PO Box 1, City, ST 00000"; optional by choice, 2026-12-13).
-const footerLines = (mailingAddress?: string) =>
-  [...(mailingAddress?.trim() ? [mailingAddress.trim()] : []), "Reply STOP to stop receiving emails from us."];
+// The org's mailing address goes under the email when one is set (ORG_MAILING_ADDRESS, e.g. "The TechShare
+// Project, PO Box 1, City, ST 00000"; optional by choice, 2026-12-13). No "reply STOP" line: these are personal
+// emails and it read as automated (decided 2026-12-13). Replies saying STOP or unsubscribe still opt the contact
+// out (lib/inbound.ts).
+const footerLines = (mailingAddress?: string) => (mailingAddress?.trim() ? [mailingAddress.trim()] : []);
 
 export function withFooter(body: string, mailingAddress?: string): string {
-  return `${body.trimEnd()}\n\n--\n${footerLines(mailingAddress).join("\n")}`;
+  const lines = footerLines(mailingAddress);
+  return lines.length ? `${body.trimEnd()}\n\n--\n${lines.join("\n")}` : body.trimEnd();
 }
 
 const SITE = "https://techshareproject.org";
@@ -39,8 +41,9 @@ export function buildEmail(p: { body: string; senderName: string; mailingAddress
 <div><a href="${SITE}" style="color:#20262e;">techshareproject.org</a></div>
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:6px;"><tr>${icon(INSTAGRAM, "instagram.png", "Instagram")}${icon(YOUTUBE, "youtube.png", "YouTube")}</tr></table>
 </td></tr></table>`;
-  const footer = `<p style="margin-top:24px;font-size:12px;line-height:18px;color:#6b7280;">${footerLines(p.mailingAddress).map(esc).join("<br>")}</p>`;
-  return { text, html: `${textToHtml(p.body)}\n${signature}\n${footer}` };
+  const lines = footerLines(p.mailingAddress);
+  const footer = lines.length ? `\n<p style="margin-top:24px;font-size:12px;line-height:18px;color:#6b7280;">${lines.map(esc).join("<br>")}</p>` : "";
+  return { text, html: `${textToHtml(p.body)}\n${signature}${footer}` };
 }
 
 const esc = (s: string) =>

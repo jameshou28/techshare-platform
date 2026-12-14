@@ -7,11 +7,11 @@ test("reply subject gets one Re:", () => {
   assert.equal(replySubject("RE: Partnership"), "RE: Partnership");
 });
 
-test("footer carries mailing address and opt-out line", () => {
+test("footer is just the mailing address, when there is one", () => {
   const out = withFooter("Hi there\n\n", "1 Main St");
-  assert.match(out, /^Hi there\n\n--\n1 Main St\nReply STOP/);
-  assert.match(withFooter("Hi", undefined), /^Hi\n\n--\nReply STOP/, "no address: just the opt-out line");
-  assert.match(withFooter("Hi", "  "), /^Hi\n\n--\nReply STOP/);
+  assert.equal(out, "Hi there\n\n--\n1 Main St");
+  assert.equal(withFooter("Hi\n", undefined), "Hi", "no address: no footer at all");
+  assert.equal(withFooter("Hi", "  "), "Hi");
 });
 
 test("compose text becomes escaped HTML", () => {
@@ -35,13 +35,14 @@ test("email check", () => {
   for (const bad of ["Maria <m@x.org>", "nope", "a,b@c.com", "x@y.com,", "x@y.com.", 'a"b@c.com', "a;b@c.com"]) assert.equal(isEmail(bad), false, bad);
 });
 
-test("every email gets the sender's signature and the STOP footer", () => {
+test("every email gets the sender's signature and no STOP line", () => {
   const { text, html } = buildEmail({ body: "Hi there", senderName: "Pat <Lee>", assetBase: "https://app.example" });
-  assert.match(text, /^Hi there\n\nPat <Lee>\nThe TechShare Project\ntechshareproject.org\n\n--\nReply STOP/);
+  assert.equal(text, "Hi there\n\nPat <Lee>\nThe TechShare Project\ntechshareproject.org");
   assert.match(html, /^<p>Hi there<\/p>/);
   assert.match(html, /Pat &lt;Lee&gt;/, "name is escaped");
   assert.ok(!html.includes("Pat <Lee>"));
   assert.match(html, /src="https:\/\/app.example\/email\/logo.png"/);
   assert.match(html, /instagram.com\/techshareproject/);
-  assert.match(html, /Reply STOP/);
+  assert.ok(!/STOP/.test(text + html));
+  assert.match(buildEmail({ body: "Hi", senderName: "P", mailingAddress: "PO Box 1", assetBase: "x" }).html, /PO Box 1/);
 });

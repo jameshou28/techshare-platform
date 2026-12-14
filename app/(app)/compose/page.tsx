@@ -54,7 +54,7 @@ async function ComposeForm() {
         <textarea name="body" required rows={10} className="field" />
       </label>
       <p className="text-xs text-muted">
-        Sent from the outreach address. Your signature and a &ldquo;reply STOP&rdquo; line are added automatically.
+        Sent from the outreach address. Your signature is added automatically.
         {needsApproval && " An admin checks it before it goes out."}
       </p>
     </SendForm>
