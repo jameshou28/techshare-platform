@@ -8,6 +8,10 @@ import { decide, type ScanResult } from "./scan-rules.ts";
 import { check, supabaseAdmin } from "./supabase/server.ts";
 import { DUPLICATE } from "./enums.ts";
 import { tokenHash } from "./notify-rules.ts";
+import { bareAddress } from "./threading.ts";
+
+// OUTREACH_FROM may be "outreach@…" or "Name <outreach@…>"; the display name is set here.
+const outreachAddress = () => bareAddress(process.env.OUTREACH_FROM!);
 
 export type SendInput =
   | { kind: "reply"; threadId: string; body: string }
@@ -195,7 +199,7 @@ async function deliver(d: Draft, who: Who, outboxId?: string): Promise<SendResul
 
   const { data: sent, error: sendErr } = await resend.emails.send(
     {
-      from: `TechShare <${process.env.OUTREACH_FROM}>`,
+      from: `The TechShare Project <${outreachAddress()}>`,
       to: [d.contact.email],
       subject: d.subject,
       text,
@@ -245,7 +249,7 @@ async function deliver(d: Draft, who: Who, outboxId?: string): Promise<SendResul
     resend_email_id: sent.id,
     message_id_header: ownId,
     in_reply_to: d.priorIds.at(-1) ?? null,
-    from_addr: process.env.OUTREACH_FROM!,
+    from_addr: outreachAddress(),
     to_addrs: [contact.email],
     subject: d.subject,
     html: null, // ours is plain text; the view shows `text`

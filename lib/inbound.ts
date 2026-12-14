@@ -30,7 +30,8 @@ const angle = (id: string) => (id.startsWith("<") ? id : `<${id}>`);
 export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachAddr: string): Promise<IngestResult> {
   // Mail to notify@ or any other address on the domain is dropped, so replies to notifications can't loop.
   const recipients = [...email.to, ...(email.cc ?? []), ...email.received_for].map(bare);
-  if (!recipients.includes(outreachAddr.toLowerCase())) return { skipped: "not_for_outreach" };
+  // bare(): OUTREACH_FROM may carry a display name.
+  if (!recipients.includes(bare(outreachAddr))) return { skipped: "not_for_outreach" };
 
   const { data: seen } = await db.from("messages").select("id").eq("resend_email_id", email.id).maybeSingle();
   if (seen) return { skipped: "duplicate" };
