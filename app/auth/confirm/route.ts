@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
 
 // Email sign-in links land here (the link is built by the email templates, see docs/SETUP.md). The token hash
-// is verified on the server, so the link works in any browser, unlike a PKCE code at /auth/callback, which only
+// is verified on the server, so the link works in any browser, unlike Supabase's default PKCE link, which only
 // works in the browser that asked for it.
 export async function GET(request: NextRequest) {
   const base = process.env.APP_URL!;
