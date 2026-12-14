@@ -68,5 +68,5 @@ test("join request and welcome emails", () => {
   const t = accessRequestText({ name: "Jamie", email: "jamie@school.org", note: "Newark chapter", url: "https://app/admin/members" });
   assert.match(t, /^Jamie \(jamie@school\.org\) wants to join TechShare Outreach\.\n\nTheir note: Newark chapter\n\nApprove or reject: https:\/\/app\/admin\/members\n/);
   assert.doesNotMatch(accessRequestText({ name: "J", email: "j@x.org", note: null, url: "u" }), /Their note/);
-  assert.match(welcomeText({ name: "Jamie", url: "https://app/login" }), /^Hi Jamie,\n\nYou're in\..*\n\nSign in with this email address: https:\/\/app\/login$/s);
+  assert.match(welcomeText({ name: "Jamie", url: "https://app/login" }), /^Hi Jamie,\n\nYou're in\.[\s\S]*\n\nSign in with this email address: https:\/\/app\/login$/);
 });
