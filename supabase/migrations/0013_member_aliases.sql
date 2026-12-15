@@ -10,20 +10,28 @@ alter table members add column alias text unique
 -- The address a thread was started from; replies keep using it. Null = the shared outreach address.
 alter table threads add column mailbox text;
 
--- Fills in an address from the first name the first time a member has one (james, then james2, …).
-create function members_default_alias() returns trigger language plpgsql set search_path = public as $$
+-- The free address a name would get: its first word (james), numbered on a clash (james2, …). Null if the
+-- first word has no a-z/0-9. lib/alias.ts aliasFromName mirrors the un-numbered part for previews.
+create function suggest_alias(p_name text, p_exclude uuid default null) returns text language plpgsql stable
+set search_path = public as $$
 declare
-  base text := left(regexp_replace(lower(split_part(btrim(new.name), ' ', 1)), '[^a-z0-9]', '', 'g'), 28);
+  base text := left(regexp_replace(lower(split_part(regexp_replace(btrim(p_name), '\s+', ' ', 'g'), ' ', 1)), '[^a-z0-9]', '', 'g'), 28);
   candidate text;
   n int := 1;
 begin
-  if new.alias is not null or base = '' then return new; end if;
+  if base = '' then return null; end if;
   candidate := case when alias_reserved(base) then base || '2' else base end;
-  while exists (select 1 from members where alias = candidate and id <> new.id) loop
+  while exists (select 1 from members where alias = candidate and id is distinct from p_exclude) loop
     n := n + 1;
     candidate := base || n;
   end loop;
-  new.alias := candidate;
+  return candidate;
+end $$;
+
+-- Fills in an address the first time a member has a name.
+create function members_default_alias() returns trigger language plpgsql set search_path = public as $$
+begin
+  new.alias := suggest_alias(new.name, new.id);
   return new;
 end $$;
 

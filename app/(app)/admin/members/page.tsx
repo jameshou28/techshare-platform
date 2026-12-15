@@ -23,7 +23,12 @@ async function Members({ searchParams }: { searchParams: Promise<{ alias?: strin
     supabase.from("members").select("id, email, name, alias, role, active, user_id, needs_approval").order("created_at"),
     supabase.from("access_requests").select("id, email, name, note, status, created_at").in("status", ["pending", "blocked"]).order("created_at"),
   ]);
-  const pending = (requests ?? []).filter((r) => r.status === "pending");
+  const pending = await Promise.all(
+    (requests ?? []).filter((r) => r.status === "pending").map(async (r) => {
+      const { data } = await supabase.rpc("suggest_alias", { p_name: r.name });
+      return { ...r, alias: (data as string | null) ?? "" };
+    }),
+  );
   const blocked = (requests ?? []).filter((r) => r.status === "blocked");
 
   return (
@@ -45,14 +50,23 @@ async function Members({ searchParams }: { searchParams: Promise<{ alias?: strin
               {r.note && <p className="border-l-2 border-line pl-3">{r.note}</p>}
               <form action={decideRequest} className="flex flex-wrap items-center gap-3">
                 <input type="hidden" name="id" value={r.id} />
+                <label className="flex w-full flex-wrap items-center gap-1 font-semibold">
+                  Their email
+                  <input
+                    name="alias" required defaultValue={r.alias} aria-label={`TechShare address for ${r.email}`}
+                    pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{0,30}" className="field ml-1 w-28 px-2 py-1 text-sm font-normal"
+                  />
+                  <span className="font-normal text-muted">@{domain}</span>
+                </label>
                 <button name="decision" value="approve" className="btn btn-primary">Approve</button>
-                <button name="decision" value="reject" className="btn btn-secondary">Reject</button>
-                <button name="decision" value="block" className="text-sm font-semibold text-red-800 underline underline-offset-4">Reject and block</button>
+                <button name="decision" value="reject" formNoValidate className="btn btn-secondary">Reject</button>
+                <button name="decision" value="block" formNoValidate className="text-sm font-semibold text-red-800 underline underline-offset-4">Reject and block</button>
               </form>
             </div>
           ))}
           <p className="text-xs text-muted">
-            Approving adds them as a member and emails them a sign-in link. Rejecting sends nothing. Blocking also stops that
+            Approving adds them as a member with that address and emails them a sign-in link. Change the address first if
+            you like. Rejecting sends nothing. Blocking also stops that
             address from asking again.
           </p>
         </section>

@@ -107,12 +107,13 @@ export function accessRequestText(p: { name: string; email: string; note: string
 }
 
 // To the person once an admin lets them in.
-export function welcomeText(p: { name: string; url: string }): string {
+export function welcomeText(p: { name: string; url: string; address?: string | null }): string {
   return [
     `Hi ${p.name},`,
     "",
     "You're in. An admin approved your request to join TechShare Outreach, the shared inbox for TechShare's outreach team.",
     "",
+    ...(p.address ? [`Your TechShare email is ${p.address}. Emails you start go out from it, and replies come back to the inbox.`, ""] : []),
     `Sign in with this email address: ${p.url}`,
   ].join("\n");
 }

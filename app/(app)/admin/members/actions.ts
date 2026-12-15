@@ -7,7 +7,8 @@ import { isEmail } from "@/lib/compose";
 import { check, supabaseServer } from "@/lib/supabase/server";
 import { notifyLater, sendWelcome } from "@/lib/notify";
 import { DUPLICATE } from "@/lib/enums";
-import { RESERVED } from "@/lib/inbound";
+import { validAlias } from "@/lib/alias";
+import { aliasAddress } from "@/lib/outbound";
 
 // All writes go through the signed-in client, so RLS (is_admin) is the real gate. A failed write throws (check).
 
@@ -55,7 +56,7 @@ export async function setRole(formData: FormData) {
 export async function setAlias(formData: FormData) {
   await requireAdmin();
   const alias = String(formData.get("alias") ?? "").trim().toLowerCase() || null;
-  if (alias && (!/^[a-z0-9][a-z0-9._-]{0,30}$/.test(alias) || RESERVED.includes(alias))) redirect(`/admin/members?alias=bad&a=${encodeURIComponent(alias)}`);
+  if (alias && !validAlias(alias)) redirect(`/admin/members?alias=bad&a=${encodeURIComponent(alias)}`);
   const supabase = await supabaseServer();
   const { error } = await supabase.from("members").update({ alias }).eq("id", String(formData.get("id")));
   if (error?.code === DUPLICATE) redirect(`/admin/members?alias=taken&a=${encodeURIComponent(alias!)}`);
@@ -83,10 +84,18 @@ export async function decideRequest(formData: FormData) {
   if (!req || req.status !== "pending") return revalidatePath("/admin/members"); // someone else already decided
 
   if (status === "approved") {
-    const { data: existing } = check(await supabase.from("members").select("id").eq("email", req.email).maybeSingle());
-    if (existing) check(await supabase.from("members").update({ active: true }).eq("id", existing.id));
-    else check(await supabase.from("members").insert({ email: req.email, name: req.name, role: "member" }));
-    notifyLater(() => sendWelcome(req.email, req.name));
+    // The address the admin confirmed on the request card (prefilled from the name; the field is required).
+    const alias = String(formData.get("alias") ?? "").trim().toLowerCase() || null;
+    if (alias && !validAlias(alias)) redirect(`/admin/members?alias=bad&a=${encodeURIComponent(alias)}`);
+    const { data: existing } = check(await supabase.from("members").select("id, alias").eq("email", req.email).maybeSingle());
+    // A returning member keeps the address they had.
+    const { error } = existing
+      ? await supabase.from("members").update({ active: true }).eq("id", existing.id)
+      : await supabase.from("members").insert({ email: req.email, name: req.name, role: "member", alias });
+    if (error?.code === DUPLICATE) redirect(`/admin/members?alias=taken&a=${encodeURIComponent(alias!)}`);
+    check({ error });
+    const address = existing ? existing.alias : alias;
+    notifyLater(() => sendWelcome(req.email, req.name, address ? aliasAddress(address) : null));
   }
   check(await supabase.from("access_requests").update({ status, reviewed_by: me.id, reviewed_at: new Date().toISOString() }).eq("id", id).eq("status", "pending"));
   revalidatePath("/admin/members");

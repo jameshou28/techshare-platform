@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DUPLICATE } from "./enums.ts";
+import { RESERVED } from "./alias.ts";
 import { bareAddress as bare, chooseThread, htmlToText, isAutoReply, isMessageId, isOptOut, referencedIds } from "./threading.ts";
 
 // The fields we use from Resend's received-email object (resend.emails.receiving.get).
@@ -22,10 +23,6 @@ export type IngestResult =
   | { threadId: string; messageId: string; newThread: boolean; autoReply: boolean };
 
 const angle = (id: string) => (id.startsWith("<") ? id : `<${id}>`);
-
-// Never a member's address (mirrors alias_reserved in 0013_member_aliases.sql). notify@ above all:
-// replies to notifications must not come back in as new threads.
-export const RESERVED = ["outreach", "notify", "no-reply", "noreply", "postmaster", "abuse", "admin", "info", "support", "hello"];
 
 // Saves one inbound email: contact, thread, message. Safe to call twice for the same email.
 // The message is saved last. Any earlier failure throws, the webhook answers 5xx and Resend retries.
