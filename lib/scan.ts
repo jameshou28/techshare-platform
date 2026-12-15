@@ -14,6 +14,8 @@ export async function scanOutgoing(p: { subject: string; body: string; to: strin
     );
     const parsed = parseGemini(raw);
     if (!parsed) return UNAVAILABLE;
+    // ponytail: "gemini" means the AI layer, whether AI Gateway or the free Gemini keys answered. Kept so stored
+    // scans stay one shape; split it if anyone needs to tell them apart.
     return { ...parsed, source: "gemini" };
   } catch (e) {
     console.error("scan unavailable:", e); // no keys, all out of quota, timeout, or API error
