@@ -12,3 +12,8 @@ export function aliasFromName(name: string): string | null {
   if (!base) return null;
   return RESERVED.includes(base) ? `${base}2` : base;
 }
+
+// MAIL_DOMAIN as a bare host. Tolerates "https://mail.x.org/" (prod had that once, which broke Message-IDs and From
+// addresses). "" when unset: preview builds prerender pages without it.
+export const cleanDomain = (raw: string | undefined) => (raw ?? "").trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/\/.*$/, "");
+export const mailDomain = () => cleanDomain(process.env.MAIL_DOMAIN);

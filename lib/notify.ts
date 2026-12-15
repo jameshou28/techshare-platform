@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { after } from "next/server";
 import { threadingHeaders } from "./compose.ts";
+import { mailDomain } from "./alias.ts";
 import { resend } from "./resend.ts";
 import { supabaseAdmin } from "./supabase/server.ts";
 import {
@@ -19,7 +20,7 @@ type Recipient = { id: string; email: string };
 export function notifyLater(send: () => Promise<unknown>): void {
   after(() => send().catch((e) => console.error("notification failed:", e)));
 }
-const from = () => `TechShare Outreach <notify@${process.env.MAIL_DOMAIN}>`;
+const from = () => `TechShare Outreach <notify@${mailDomain()}>`;
 const threadUrl = (id: string) => `${process.env.APP_URL}/threads/${id}`;
 
 // New mail from outside (webhook): the thread's assignees, else the contact's owner, else every admin.
@@ -168,7 +169,7 @@ async function notifyMembers(
   const subject = thread ? threadSubject(thread.subject as string) : (n.subject ?? "TechShare Outreach");
 
   const outgoing = to.map((m) => {
-    const messageId = `<notify-${randomUUID()}@${process.env.MAIL_DOMAIN}>`;
+    const messageId = `<notify-${randomUUID()}@${mailDomain()}>`;
     const prior = (earlier ?? []).filter((e) => e.member_id === m.id).map((e) => e.message_id as string);
     return { memberId: m.id, messageId, to: address.get(m.id) ?? m.email, headers: threadingHeaders(prior, messageId) };
   });
