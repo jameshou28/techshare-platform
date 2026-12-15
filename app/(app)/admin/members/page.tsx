@@ -1,23 +1,26 @@
 import { requireAdmin } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { SubmitButton } from "@/components/SubmitButton";
-import { decideRequest, inviteMember, setActive, setNeedsApproval, setRole, unblock } from "./actions";
+import { decideRequest, inviteMember, setActive, setAlias, setNeedsApproval, setRole, unblock } from "./actions";
+import { outreachAddress } from "@/lib/outbound";
 import { LocalTime } from "@/components/LocalTime";
 
 // Loads per-user data before showing anything (no Loading fallback; see app/(app)/layout.tsx).
 export const instant = false;
 
-export default function MembersPage() {
+export default function MembersPage({ searchParams }: { searchParams: Promise<{ alias?: string; a?: string }> }) {
   return (
-    <Members />
+    <Members searchParams={searchParams} />
   );
 }
 
-async function Members() {
+async function Members({ searchParams }: { searchParams: Promise<{ alias?: string; a?: string }> }) {
+  const { alias: aliasError, a: tried } = await searchParams;
+  const domain = outreachAddress().split("@")[1];
   const me = await requireAdmin();
   const supabase = await supabaseServer();
   const [{ data: members }, { data: requests }] = await Promise.all([
-    supabase.from("members").select("id, email, name, role, active, user_id, needs_approval").order("created_at"),
+    supabase.from("members").select("id, email, name, alias, role, active, user_id, needs_approval").order("created_at"),
     supabase.from("access_requests").select("id, email, name, note, status, created_at").in("status", ["pending", "blocked"]).order("created_at"),
   ]);
   const pending = (requests ?? []).filter((r) => r.status === "pending");
@@ -79,19 +82,40 @@ async function Members() {
       <p className="text-xs text-muted">
         People you invite sign in with a link sent to that exact address. If you turn <strong>approval</strong> on for
         someone, their emails wait under Approvals until an admin sends them. Admins never need approval.
+        Everyone gets their own <strong>address</strong> from their first name. New conversations go out from it and replies
+        come back to the inbox. Leave it empty to use the shared address. Mail to an old address still arrives for conversations that started on it.
       </p>
+
+      {aliasError && (
+        <p role="alert" className="border-l-2 border-red-700 pl-3 text-sm text-red-800">
+          {aliasError === "taken"
+            ? `${tried}@${domain} already belongs to someone else.`
+            : `“${tried}” can't be an address. Use letters, numbers, dots, dashes or underscores, and not a reserved name like info or admin.`}
+        </p>
+      )}
 
       {/* overflow-x-auto: on a phone the table scrolls inside its card instead of widening the page */}
       <div className="card overflow-x-auto">
         <table className="w-full text-left text-sm whitespace-nowrap [&_td]:px-4 [&_th]:px-4">
           <thead className="border-b border-ink text-xs tracking-wider text-muted uppercase">
-            <tr><th className="py-2">Email</th><th>Name</th><th>Role</th><th>Approval</th><th>Status</th><th /></tr>
+            <tr><th className="py-2">Email</th><th>Name</th><th>Address</th><th>Role</th><th>Approval</th><th>Status</th><th /></tr>
           </thead>
           <tbody>
             {members?.map((m) => (
               <tr key={m.id} className="border-b border-ink/15">
                 <td className="py-2">{m.email}</td>
                 <td>{m.name}</td>
+                <td>
+                  <form action={setAlias} className="flex items-center gap-1">
+                    <input type="hidden" name="id" value={m.id} />
+                    <input
+                      name="alias" defaultValue={m.alias ?? ""} aria-label={`Address for ${m.email}`} placeholder="shared"
+                      pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{0,30}" className="field w-24 px-2 py-0.5 text-xs"
+                    />
+                    <span className="text-xs text-muted">@{domain}</span>
+                    <SubmitButton pendingText="…" className="btn btn-secondary px-2 py-0.5 text-xs">Save</SubmitButton>
+                  </form>
+                </td>
                 <td>
                   {/* The button names the action; the current role is plain text next to it. */}
                   <span className="flex items-center gap-2">

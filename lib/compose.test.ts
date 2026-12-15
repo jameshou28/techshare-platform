@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildEmail, isEmail, replySubject, textToHtml, threadingHeaders, withFooter } from "./compose.ts";
+import { buildEmail, fromHeader, isEmail, replySubject, textToHtml, threadingHeaders, withFooter } from "./compose.ts";
 
 test("reply subject gets one Re:", () => {
   assert.equal(replySubject("Partnership"), "Re: Partnership");
@@ -45,4 +45,10 @@ test("every email gets the sender's signature and no STOP line", () => {
   assert.match(html, /instagram.com\/techshareproject/);
   assert.ok(!/STOP/.test(text + html));
   assert.match(buildEmail({ body: "Hi", senderName: "P", mailingAddress: "PO Box 1", assetBase: "x" }).html, /PO Box 1/);
+});
+
+test("From: a member's address carries their name, quoted; the shared one the org's", () => {
+  assert.equal(fromHeader("james@x.org", "James Hou", false), '"James Hou, TechShare" <james@x.org>');
+  assert.equal(fromHeader("james@x.org", 'Ja"mes\\', false), '"James, TechShare" <james@x.org>');
+  assert.equal(fromHeader("outreach@x.org", "James Hou", true), "The TechShare Project <outreach@x.org>");
 });

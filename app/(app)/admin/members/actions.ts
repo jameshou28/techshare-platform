@@ -1,10 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { isEmail } from "@/lib/compose";
 import { check, supabaseServer } from "@/lib/supabase/server";
 import { notifyLater, sendWelcome } from "@/lib/notify";
+import { DUPLICATE } from "@/lib/enums";
+import { RESERVED } from "@/lib/inbound";
 
 // All writes go through the signed-in client, so RLS (is_admin) is the real gate. A failed write throws (check).
 
@@ -44,6 +47,19 @@ export async function setRole(formData: FormData) {
   const role = formData.get("role") === "admin" ? "admin" : "member";
   const supabase = await supabaseServer();
   check(await supabase.from("members").update({ role }).eq("id", id));
+  revalidatePath("/admin/members");
+}
+
+// A member's own address (alias@<mail domain>). Empty = the shared outreach address. Filled in from the first
+// name automatically (0013_member_aliases.sql); this is the admin's override.
+export async function setAlias(formData: FormData) {
+  await requireAdmin();
+  const alias = String(formData.get("alias") ?? "").trim().toLowerCase() || null;
+  if (alias && (!/^[a-z0-9][a-z0-9._-]{0,30}$/.test(alias) || RESERVED.includes(alias))) redirect(`/admin/members?alias=bad&a=${encodeURIComponent(alias)}`);
+  const supabase = await supabaseServer();
+  const { error } = await supabase.from("members").update({ alias }).eq("id", String(formData.get("id")));
+  if (error?.code === DUPLICATE) redirect(`/admin/members?alias=taken&a=${encodeURIComponent(alias!)}`);
+  check({ data: null, error });
   revalidatePath("/admin/members");
 }
 

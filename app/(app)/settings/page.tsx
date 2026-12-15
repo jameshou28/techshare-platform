@@ -5,6 +5,7 @@ import { resetNotifyEmail, revokeAgentToken, setDisplayName, startNotifyEmail } 
 import { AgentTokenForm } from "./AgentTokenForm";
 import { LocalTime } from "@/components/LocalTime";
 import { CONFIRM_LINK_HOURS } from "@/lib/enums";
+import { aliasAddress } from "@/lib/outbound";
 
 // Loads per-user data before showing anything (no Loading fallback; see app/(app)/layout.tsx).
 export const instant = false;
@@ -147,6 +148,11 @@ async function Profile({ searchParams }: { searchParams: Search }) {
         </label>
         <SubmitButton pendingText="Saving…" className="btn btn-primary">Save</SubmitButton>
       </form>
+      <p className="text-muted">
+        {me.alias
+          ? <>Your address is <strong className="text-ink">{aliasAddress(me.alias)}</strong>. New conversations you start go out from it, and replies come back here. An admin can change it.</>
+          : "Set a name to get your own address. Until then you send from the shared outreach address."}
+      </p>
     </section>
   );
 }

@@ -8,6 +8,7 @@ export type Member = {
   name: string | null;
   role: "admin" | "member";
   needs_approval: boolean; // an admin must OK their emails before they go out (ignored for admins)
+  alias: string | null; // their own address, alias@<mail domain>; null = the shared outreach address
 };
 
 // Call at the top of every page and Server Function. RLS still guards the data;
@@ -20,7 +21,7 @@ export const requireMember = cache(async (): Promise<Member> => {
 
   const { data } = await supabase
     .from("members")
-    .select("id, email, name, role, needs_approval")
+    .select("id, email, name, role, needs_approval, alias")
     .eq("user_id", claims.claims.sub)
     .eq("active", true)
     .maybeSingle();

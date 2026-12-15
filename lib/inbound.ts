@@ -23,15 +23,35 @@ export type IngestResult =
 
 const angle = (id: string) => (id.startsWith("<") ? id : `<${id}>`);
 
+// Never a member's address (mirrors alias_reserved in 0013_member_aliases.sql). notify@ above all:
+// replies to notifications must not come back in as new threads.
+export const RESERVED = ["outreach", "notify", "no-reply", "noreply", "postmaster", "abuse", "admin", "info", "support", "hello"];
+
 // Saves one inbound email: contact, thread, message. Safe to call twice for the same email.
 // The message is saved last. Any earlier failure throws, the webhook answers 5xx and Resend retries.
 // A retry after the message is saved counts as a duplicate, so everything else (the opt-out above all)
 // must already be stored by then.
 export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachAddr: string): Promise<IngestResult> {
-  // Mail to notify@ or any other address on the domain is dropped, so replies to notifications can't loop.
+  // Kept: mail to the outreach address or to a member's address (members who left included, so late replies
+  // aren't lost). Anything else on the domain, notify@ above all, is dropped so replies to notifications can't loop.
   const recipients = [...email.to, ...(email.cc ?? []), ...email.received_for].map(bare);
-  // bare(): OUTREACH_FROM may carry a display name.
-  if (!recipients.includes(bare(outreachAddr))) return { skipped: "not_for_outreach" };
+  const outreach = bare(outreachAddr); // OUTREACH_FROM may carry a display name
+  const domain = outreach.split("@")[1];
+  const locals = [...new Set(recipients.filter((r) => r.endsWith(`@${domain}`)).map((r) => r.split("@")[0]))]
+    .filter((l) => !RESERVED.includes(l));
+  let owner: { id: string; active: boolean; alias: string } | null = null;
+  if (locals.length) {
+    const { data, error } = await db.from("members").select("id, active, alias").in("alias", locals).limit(1).maybeSingle();
+    if (error) throw error;
+    owner = data;
+  }
+  let oldAddress = false; // an address an admin has since renamed: threads that started on it still get replies
+  if (!owner && locals.length && !recipients.includes(outreach)) {
+    const { data, error } = await db.from("threads").select("id").in("mailbox", locals.map((l) => `${l}@${domain}`)).limit(1).maybeSingle();
+    if (error) throw error;
+    oldAddress = !!data;
+  }
+  if (!owner && !oldAddress && !recipients.includes(outreach)) return { skipped: "not_for_outreach" };
 
   const { data: seen } = await db.from("messages").select("id").eq("resend_email_id", email.id).maybeSingle();
   if (seen) return { skipped: "duplicate" };
@@ -67,9 +87,17 @@ export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachA
   );
   const newThread = !threadId;
   if (!threadId) {
-    const { data, error } = await db.from("threads").insert({ contact_id: contact.id, subject: email.subject, last_message_at: now }).select("id").single();
+    const { data, error } = await db
+      .from("threads")
+      .insert({ contact_id: contact.id, subject: email.subject, last_message_at: now, mailbox: owner ? `${owner.alias}@${domain}` : null })
+      .select("id")
+      .single();
     if (error) throw error;
     threadId = data.id as string;
+    if (owner?.active) {
+      const { error: aErr } = await db.from("thread_assignees").upsert({ thread_id: threadId, member_id: owner.id }, { ignoreDuplicates: true });
+      if (aErr) throw aErr;
+    }
   } else {
     const { error } = await db.from("threads").update({ status: "open", last_message_at: now }).eq("id", threadId);
     if (error) throw error;

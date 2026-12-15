@@ -1,0 +1,34 @@
+-- Per-member addresses: james@<mail domain>. Mirrors RESERVED in lib/inbound.ts.
+
+create function alias_reserved(a text) returns boolean language sql immutable as $$
+  select a = any (array['outreach','notify','no-reply','noreply','postmaster','abuse','admin','info','support','hello'])
+$$;
+
+alter table members add column alias text unique
+  check (alias ~ '^[a-z0-9][a-z0-9._-]{0,30}$' and not alias_reserved(alias));
+
+-- The address a thread was started from; replies keep using it. Null = the shared outreach address.
+alter table threads add column mailbox text;
+
+-- Fills in an address from the first name the first time a member has one (james, then james2, …).
+create function members_default_alias() returns trigger language plpgsql set search_path = public as $$
+declare
+  base text := left(regexp_replace(lower(split_part(btrim(new.name), ' ', 1)), '[^a-z0-9]', '', 'g'), 28);
+  candidate text;
+  n int := 1;
+begin
+  if new.alias is not null or base = '' then return new; end if;
+  candidate := case when alias_reserved(base) then base || '2' else base end;
+  while exists (select 1 from members where alias = candidate and id <> new.id) loop
+    n := n + 1;
+    candidate := base || n;
+  end loop;
+  new.alias := candidate;
+  return new;
+end $$;
+
+create trigger members_default_alias before insert or update of name on members
+  for each row when (new.alias is null and new.name is not null)
+  execute function members_default_alias();
+
+update members set name = name where alias is null and name is not null;
