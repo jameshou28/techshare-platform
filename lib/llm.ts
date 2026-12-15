@@ -1,8 +1,9 @@
 import { GoogleGenAI } from "@google/genai";
 
-// Free Gemini keys, rotated on quota errors. Same approach as jameshou28/grok-discord-bot (src/bot.py):
-// try each key at most once per call, move on when one is out of quota, give up when all are.
-// Gemini only: no other provider (decided 2026-12-04).
+// Gemini, through Vercel AI Gateway when AI_GATEWAY_API_KEY is set (paid credits: prompts aren't used for
+// training), otherwise, and whenever the gateway fails, through free Gemini keys rotated on quota errors.
+// Rotation follows jameshou28/grok-discord-bot (src/bot.py): try each key at most once per call, move on when
+// one is out of quota, give up when all are. Gemini only: no other provider (decided 2026-12-04).
 
 export class AllKeysExhausted extends Error {}
 
@@ -46,8 +47,34 @@ const position = { i: KEYS.length ? Math.floor(Math.random() * KEYS.length) : 0 
 const client = (key: string) =>
   new GoogleGenAI({ apiKey: key, ...(process.env.GEMINI_BASE_URL ? { httpOptions: { baseUrl: process.env.GEMINI_BASE_URL } } : {}) });
 
+// OpenAI-style chat completions with a JSON schema. AI_GATEWAY_BASE_URL is for tests only.
+export async function viaGateway(key: string, model: string, prompt: string, schema: object, timeoutMs: number): Promise<string> {
+  const res = await fetch(`${process.env.AI_GATEWAY_BASE_URL || "https://ai-gateway.vercel.sh/v1"}/chat/completions`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      model: `google/${model}`,
+      messages: [{ role: "user", content: prompt }],
+      response_format: { type: "json_schema", json_schema: { name: "result", schema } },
+    }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) throw new Error(`AI Gateway ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const data = (await res.json()) as { choices?: { message?: { content?: string | null } }[] };
+  return data.choices?.[0]?.message?.content ?? "";
+}
+
 export async function generateJson(prompt: string, schema: object, timeoutMs = 15_000): Promise<string> {
   const model = process.env.GEMINI_MODEL || "gemini-3.1-flash-lite";
+  const gatewayKey = process.env.AI_GATEWAY_API_KEY;
+  if (gatewayKey) {
+    try {
+      return await viaGateway(gatewayKey, model, prompt, schema, timeoutMs);
+    } catch (e) {
+      if (!KEYS.length) throw e;
+      console.error("AI Gateway failed, using free Gemini keys:", e); // out of credits, outage, timeout
+    }
+  }
   const run = makeRotator(
     KEYS,
     async (key) => {
