@@ -107,6 +107,7 @@ The email must be lowercase. Sign in with that address (email link), and invite 
    - Check Google's terms on spreading usage across several projects' keys.
    - If every key fails, emails still send, but only after the sender confirms a "scan unavailable" warning.
 4. Optional: `GEMINI_MODEL` (default `gemini-3.1-flash-lite`).
+5. Optional, preferred: Vercel AI Gateway. In Vercel → **AI Gateway → API keys**, create a key and set it as `AI_GATEWAY_API_KEY` (Production). The scan then runs on `amazon/ergo-1.0` (covered by Vercel's Token Pass, served from Amazon Bedrock, prompts not used for training). Set `AI_GATEWAY_MODEL` to use another gateway model. The free keys above become the fallback when the gateway fails or runs out of credit.
 
 ### 7. Vercel deployment
 
@@ -270,6 +271,8 @@ Don't run `npm run build` while `npm run dev` is running: they share `.next/` an
 | `APP_URL` | all | links in notifications, auth redirects |
 | `GEMINI_API_KEYS` | all | comma-separated free keys |
 | `GEMINI_MODEL` | optional | default `gemini-3.1-flash-lite` |
+| `AI_GATEWAY_API_KEY` | optional | Vercel AI Gateway key; the scan uses it first |
+| `AI_GATEWAY_MODEL` | optional | default `amazon/ergo-1.0` |
 | `RESEND_BASE_URL` | local only | fake Resend |
 | `GEMINI_BASE_URL` | local only | fake Gemini |
 
