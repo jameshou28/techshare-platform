@@ -26,6 +26,13 @@ const YOUTUBE = "https://www.youtube.com/@TechShareProject";
 
 // The sender's signature (logo | name, org, links) plus the footer, as the plain-text and HTML parts of one
 // email. Images are PNGs served by the app (public/email/), because Gmail doesn't show SVG.
+// The From header. A member's own address carries their name; the shared one the org's.
+// Quoted because names can hold commas; quotes and backslashes are dropped rather than escaped.
+export function fromHeader(addr: string, senderName: string | null, shared: boolean): string {
+  if (shared || !senderName) return `The TechShare Project <${addr}>`;
+  return `"${senderName.replace(/["\\\r\n]/g, "").trim()}, TechShare" <${addr}>`;
+}
+
 export function buildEmail(p: { body: string; senderName: string; mailingAddress?: string; assetBase: string }): { text: string; html: string } {
   const sigText = `${p.senderName}\nThe TechShare Project\ntechshareproject.org`;
   const text = withFooter(`${p.body.trimEnd()}\n\n${sigText}`, p.mailingAddress);

@@ -173,6 +173,23 @@ await db.query(`update auth.users set encrypted_password = 'later' where id = $1
 await db.query(`update auth.users set email = 'pending2@x.org' where id = $1`, [pre]);
 assert.equal((await one(`select encrypted_password from auth.users where id = $1`, [pre])).encrypted_password, "later", "only the first confirmation touches it");
 
+// Per-member addresses (0013): from the first name, numbered on clashes, never reserved, admin override kept.
+await db.exec(`insert into members (email, name) values ('j1@x.org', 'James Hou'), ('j2@x.org', 'james smith'), ('o@x.org', 'Ó''Brien'), ('i@x.org', 'Info Desk');`);
+const aliasOf = async (email) => (await one(`select alias from members where email = $1`, [email])).alias;
+assert.equal(await aliasOf("j1@x.org"), "james");
+assert.equal(await aliasOf("j2@x.org"), "james2", "a clash gets a number");
+assert.equal(await aliasOf("o@x.org"), "brien", "letters outside a-z are dropped");
+assert.equal(await aliasOf("i@x.org"), "info2", "a reserved first name gets a number");
+assert.equal(await aliasOf("vol@x.org"), null, "no name, no address");
+await db.exec(`update members set name = 'Val' where email = 'vol@x.org'`);
+assert.equal(await aliasOf("vol@x.org"), "val", "setting a name later fills it in");
+await db.exec(`update members set alias = 'jh' where email = 'j1@x.org'; update members set name = 'Jim' where email = 'j1@x.org'`);
+assert.equal(await aliasOf("j1@x.org"), "jh", "a renamed member keeps an admin-set address");
+for (const bad of ["notify", "Bad", "-x", "a b"]) {
+  await assert.rejects(db.query(`update members set alias = $1 where email = 'j2@x.org'`, [bad]), undefined, bad);
+}
+await assert.rejects(db.query(`update members set alias = 'val' where email = 'j2@x.org'`), /unique|duplicate/);
+
 test("migrations + RLS + auth hook", () => {}); // assertions above run at import; any failure fails this file
 
 // Agent tokens (0010): a member sees and revokes only their own; nobody creates them except the server.

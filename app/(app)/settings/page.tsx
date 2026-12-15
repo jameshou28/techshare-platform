@@ -5,6 +5,8 @@ import { resetNotifyEmail, revokeAgentToken, setDisplayName, startNotifyEmail } 
 import { AgentTokenForm } from "./AgentTokenForm";
 import { LocalTime } from "@/components/LocalTime";
 import { CONFIRM_LINK_HOURS } from "@/lib/enums";
+import { aliasAddress, mailDomain } from "@/lib/outbound";
+import { NameField } from "@/components/NameField";
 
 // Loads per-user data before showing anything (no Loading fallback; see app/(app)/layout.tsx).
 export const instant = false;
@@ -141,12 +143,22 @@ async function Profile({ searchParams }: { searchParams: Search }) {
       {sp.named && <p role="status" className="border border-sage-dark bg-sage-light/50 p-3">Saved.</p>}
       {sp.error === "name" && <p role="alert" className="border border-red-800 bg-red-50 p-3 text-red-900">{ERRORS.name}</p>}
       <form action={setDisplayName} className="flex flex-wrap items-end gap-2">
-        <label className="flex flex-col gap-1 font-semibold">
-          Display name
-          <input name="name" required maxLength={80} defaultValue={me.name ?? ""} key={me.name ?? ""} className="field w-72" placeholder="Jamie Rivera" />
-        </label>
+        {me.alias ? (
+          <label className="flex flex-col gap-1 font-semibold">
+            Display name
+            <input name="name" required maxLength={80} defaultValue={me.name ?? ""} key={me.name ?? ""} className="field w-72" placeholder="Jamie Rivera" />
+          </label>
+        ) : (
+          // No address yet: saving a name makes one, so show which.
+          <NameField label="Display name" domain={mailDomain()} defaultValue={me.name ?? ""} className="field w-72" placeholder="Jamie Rivera" />
+        )}
         <SubmitButton pendingText="Saving…" className="btn btn-primary">Save</SubmitButton>
       </form>
+      <p className="text-muted">
+        {me.alias
+          ? <>Your address is <strong className="text-ink">{aliasAddress(me.alias)}</strong>. New conversations you start go out from it, and replies come back here. An admin can change it.</>
+          : "Until you save a name, you send from the shared outreach address."}
+      </p>
     </section>
   );
 }

@@ -5,7 +5,7 @@ import { agentSession, type AgentSession } from "@/lib/agent-auth";
 import { isEmail } from "@/lib/compose";
 import { STAGES, THREAD_STATUSES } from "@/lib/enums";
 import { notifyAssigned, notifyLater } from "@/lib/notify";
-import { sendOutbound, type SendResult } from "@/lib/outbound";
+import { aliasAddress, outreachAddress, sendOutbound, type SendResult } from "@/lib/outbound";
 import { htmlToText } from "@/lib/threading";
 
 // MCP server for volunteers' AI agents (Claude Code, Claude Desktop, Cursor, ...). An agent connects with a
@@ -53,6 +53,7 @@ const handler = createMcpHandler(
         const { me, trusted } = session(ctx);
         return json({
           id: me.id, name: me.name, email: me.email, role: me.role,
+          sends_from: me.alias ? aliasAddress(me.alias) : outreachAddress(), // new conversations; replies keep their thread's address
           emails_need_approval: me.role !== "admin" && me.needs_approval,
           agent_trusted: trusted,
           sending: !trusted ? WHY_QUEUED.agent_first : "Emails the safety scan passes go out on their own; flagged ones wait for a person.",

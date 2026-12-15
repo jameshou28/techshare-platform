@@ -21,7 +21,7 @@ export async function agentSession(token: string): Promise<AgentSession | null> 
   const admin = supabaseAdmin();
   const { data: row } = await admin
     .from("api_tokens")
-    .select("id, trusted_at, member:members!inner(id, email, name, role, needs_approval, active, user_id)")
+    .select("id, trusted_at, member:members!inner(id, email, name, role, needs_approval, alias, active, user_id)")
     .eq("token_hash", hash)
     .maybeSingle();
   const m = row?.member as unknown as (Member & { active: boolean; user_id: string | null }) | undefined;
@@ -32,7 +32,7 @@ export async function agentSession(token: string): Promise<AgentSession | null> 
   }
 
   const cached = sessions.get(hash);
-  const me: Member = { id: m.id, email: m.email, name: m.name, role: m.role, needs_approval: m.needs_approval };
+  const me: Member = { id: m.id, email: m.email, name: m.name, role: m.role, needs_approval: m.needs_approval, alias: m.alias };
   const trusted = !!row.trusted_at; // re-read every call: an admin approving its first email trusts it at once
   if (cached && cached.expiresAt > Date.now()) return { ...cached.session, me, trusted };
 

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Member } from "./auth.ts";
 import { resend } from "./resend.ts";
-import { buildEmail, normalizeNewlines, replySubject, threadingHeaders } from "./compose.ts";
+import { buildEmail, fromHeader, normalizeNewlines, replySubject, threadingHeaders } from "./compose.ts";
 import { notifyApprovers, notifyAuthor, notifyLater, notifySent } from "./notify.ts";
 import { scanOutgoing } from "./scan.ts";
 import { decide, type ScanResult } from "./scan-rules.ts";
@@ -11,7 +11,10 @@ import { tokenHash } from "./notify-rules.ts";
 import { bareAddress } from "./threading.ts";
 
 // OUTREACH_FROM may be "outreach@…" or "Name <outreach@…>"; the display name is set here.
-const outreachAddress = () => bareAddress(process.env.OUTREACH_FROM!);
+export const outreachAddress = () => bareAddress(process.env.OUTREACH_FROM!);
+// Members' addresses share the outreach address's domain. "" when unset (preview builds prerender pages without it).
+export const mailDomain = () => process.env.MAIL_DOMAIN ?? "";
+export const aliasAddress = (alias: string) => `${alias}@${mailDomain()}`;
 
 export type SendInput =
   | { kind: "reply"; threadId: string; body: string }
@@ -42,6 +45,7 @@ const contentToken = (subject: string, body: string) => tokenHash(`${subject}\n$
 type Draft = {
   contact: { id: string | null; email: string; stage: string; opted_out: boolean; org_name: string | null };
   threadId: string | null;
+  mailbox: string | null; // the thread's address (replies keep it); null = outreach
   orgName: string | null;
   subject: string;
   body: string;
@@ -70,7 +74,7 @@ export async function sendOutbound(
     const reason: QueueReason | null =
       scan.verdict !== "ok" ? "flagged" : me.role !== "admin" && me.needs_approval ? "approval" : !opts.agent.trusted ? "agent_first" : null;
     if (reason) return queue(me, d, scan, reason, opts.agent.tokenId);
-    return deliver(d, { sentBy: me.id, senderName: me.name || me.email, approvedBy: null, scan, overrideBy: null });
+    return deliver(d, { sentBy: me.id, senderName: me.name || me.email, alias: me.alias, approvedBy: null, scan, overrideBy: null });
   }
   const token = contentToken(d.subject, d.body);
   const decision = decide(scan.verdict, { confirmed: opts.confirmToken === token, isAdmin: me.role === "admin" });
@@ -85,7 +89,7 @@ export async function sendOutbound(
   }
 
   if (me.role !== "admin" && me.needs_approval) return queue(me, d, scan, "approval");
-  return deliver(d, { sentBy: me.id, senderName: me.name || me.email, approvedBy: null, scan, overrideBy: decision.override ? me.id : null });
+  return deliver(d, { sentBy: me.id, senderName: me.name || me.email, alias: me.alias, approvedBy: null, scan, overrideBy: decision.override ? me.id : null });
 }
 
 // Before a new conversation: has the team already emailed this address, or is an email to it waiting for approval?
@@ -130,7 +134,7 @@ export async function approveQueued(db: SupabaseClient, admin: Member, outboxId:
       .update({ status: "sending", claimed_at: claimedAt, error: null })
       .eq("id", outboxId)
       .or(`status.eq.pending,and(status.eq.sending,claimed_at.lt."${stale}")`)
-      .select("id, author_id, thread_id, to_addr, org_name, subject, body, scan, token_id, author:members!outbox_author_id_fkey(name, email, active)")
+      .select("id, author_id, thread_id, to_addr, org_name, subject, body, scan, token_id, author:members!outbox_author_id_fkey(name, email, alias, active)")
       .maybeSingle(),
   );
   if (!q) return; // already sent, being sent, withdrawn or sent back
@@ -141,7 +145,7 @@ export async function approveQueued(db: SupabaseClient, admin: Member, outboxId:
     await db.from("outbox").update(sent ? { error } : { status: "pending", claimed_at: null, error }).eq("id", q.id).eq("claimed_at", claimedAt);
   };
 
-  const author = q.author as unknown as { name: string | null; email: string; active: boolean };
+  const author = q.author as unknown as { name: string | null; email: string; alias: string | null; active: boolean };
   if (!author.active) return release("The author's access was removed. Send it back instead.");
   if (q.thread_id) {
     const { data: canSee } = await db.rpc("member_can_see", { t: q.thread_id, m: q.author_id });
@@ -162,7 +166,7 @@ export async function approveQueued(db: SupabaseClient, admin: Member, outboxId:
   const res = p.ok
     ? await deliver(
         p.draft,
-        { sentBy: q.author_id, senderName: author.name || author.email, approvedBy: admin.id, scan, overrideBy: scan.verdict === "ok" ? null : q.author_id },
+        { sentBy: q.author_id, senderName: author.name || author.email, alias: author.alias, approvedBy: admin.id, scan, overrideBy: scan.verdict === "ok" ? null : q.author_id },
         q.id,
       )
     : p;
@@ -184,18 +188,20 @@ async function prepare(db: SupabaseClient, input: SendInput): Promise<{ ok: true
 
   let contact: Draft["contact"];
   let threadId: string | null = null;
+  let mailbox: string | null = null;
   let subject: string;
   let priorIds: string[] = [];
 
   if (input.kind === "reply") {
     const { data: thread } = await db
       .from("threads")
-      .select("id, subject, contacts(id, email, stage, opted_out, org_name)")
+      .select("id, subject, mailbox, contacts(id, email, stage, opted_out, org_name)")
       .eq("id", input.threadId)
       .maybeSingle();
     if (!thread?.contacts) return { ok: false, error: "Thread not found." };
     contact = thread.contacts as unknown as Draft["contact"];
     threadId = thread.id;
+    mailbox = thread.mailbox;
     subject = replySubject(thread.subject);
     const { data: msgs } = await db
       .from("messages")
@@ -212,7 +218,7 @@ async function prepare(db: SupabaseClient, input: SendInput): Promise<{ ok: true
   }
 
   if (contact.opted_out) return { ok: false, error: `${contact.email} opted out. Don't email them.` };
-  return { ok: true, draft: { contact, threadId, orgName: input.kind === "new" ? input.orgName : null, subject, body, priorIds } };
+  return { ok: true, draft: { contact, threadId, mailbox, orgName: input.kind === "new" ? input.orgName : null, subject, body, priorIds } };
 }
 
 // The service-role client writes the draft: members can't insert into outbox themselves
@@ -233,7 +239,7 @@ async function queue(me: Member, d: Draft, scan: ScanResult, reason: QueueReason
   return { ok: true, queued: true, threadId: d.threadId, reason };
 }
 
-type Who = { sentBy: string; senderName: string; approvedBy: string | null; scan: ScanResult; overrideBy: string | null };
+type Who = { sentBy: string; senderName: string; alias: string | null; approvedBy: string | null; scan: ScanResult; overrideBy: string | null };
 
 // Sends a prepared email and records it. Nothing is saved unless Resend accepted it.
 // Recording uses the service role: the caller's own client already decided visibility in prepare(), and
@@ -242,6 +248,8 @@ type Who = { sentBy: string; senderName: string; approvedBy: string | null; scan
 // per idempotency key and returns the same id again, and the new thread reuses the outbox id, so a second
 // attempt hits a duplicate key on the thread and the message instead of recording the email twice.
 async function deliver(d: Draft, who: Who, outboxId?: string): Promise<SendResult> {
+  // A reply keeps its thread's address; a new conversation starts on the sender's own, if they have one.
+  const fromAddr = d.threadId ? (d.mailbox ?? outreachAddress()) : who.alias ? aliasAddress(who.alias) : outreachAddress();
   const ownId = `<${outboxId ?? crypto.randomUUID()}@${process.env.MAIL_DOMAIN}>`;
   const { text, html } = buildEmail({
     body: d.body, senderName: who.senderName, mailingAddress: process.env.ORG_MAILING_ADDRESS, assetBase: process.env.APP_URL!,
@@ -249,7 +257,7 @@ async function deliver(d: Draft, who: Who, outboxId?: string): Promise<SendResul
 
   const { data: sent, error: sendErr } = await resend.emails.send(
     {
-      from: `The TechShare Project <${outreachAddress()}>`,
+      from: fromHeader(fromAddr, who.senderName, fromAddr === outreachAddress()),
       to: [d.contact.email],
       subject: d.subject,
       text,
@@ -281,7 +289,7 @@ async function deliver(d: Draft, who: Who, outboxId?: string): Promise<SendResul
   if (!threadId) {
     const { data, error } = await db
       .from("threads")
-      .insert({ id: outboxId, contact_id: contact.id, subject: d.subject, status: "waiting", last_message_at: now })
+      .insert({ id: outboxId, contact_id: contact.id, subject: d.subject, status: "waiting", last_message_at: now, mailbox: fromAddr === outreachAddress() ? null : fromAddr })
       .select("id")
       .single();
     if (outboxId && error?.code === DUPLICATE) {
@@ -299,7 +307,7 @@ async function deliver(d: Draft, who: Who, outboxId?: string): Promise<SendResul
     resend_email_id: sent.id,
     message_id_header: ownId,
     in_reply_to: d.priorIds.at(-1) ?? null,
-    from_addr: outreachAddress(),
+    from_addr: fromAddr,
     to_addrs: [contact.email],
     subject: d.subject,
     html: null, // ours is plain text; the view shows `text`

@@ -2,6 +2,7 @@ import { requireMember } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { SendForm } from "@/components/SendForm";
 import { composeAction } from "../send-actions";
+import { aliasAddress, outreachAddress } from "@/lib/outbound";
 
 // Loads per-user data before showing anything (no Loading fallback; see app/(app)/layout.tsx).
 export const instant = false;
@@ -57,7 +58,7 @@ async function ComposeForm() {
         <textarea name="body" required rows={10} className="field" />
       </label>
       <p className="text-xs text-muted">
-        Sent from the outreach address. Your signature is added automatically.
+        Sent from {me.alias ? aliasAddress(me.alias) : outreachAddress()}. Your signature is added automatically.
         {needsApproval && " An admin checks it before it goes out."}
       </p>
     </SendForm>

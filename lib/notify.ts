@@ -99,12 +99,12 @@ export async function notifyAccessRequest(p: { name: string; email: string; note
 }
 
 // An approved request: tell the person they can sign in now.
-export async function sendWelcome(to: string, name: string): Promise<void> {
+export async function sendWelcome(to: string, name: string, address: string | null): Promise<void> {
   const { error } = await resend.emails.send({
     from: from(),
     to: [to],
     subject: "You're in: TechShare Outreach",
-    text: welcomeText({ name, url: `${process.env.APP_URL}/login` }),
+    text: welcomeText({ name, url: `${process.env.APP_URL}/login`, address }),
   });
   if (error) throw new Error(`welcome email failed: ${error.message}`);
 }

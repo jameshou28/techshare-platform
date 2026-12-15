@@ -169,6 +169,17 @@ Run through these in order:
 
 Anyone can ask to join from the login page ("Ask to join", `/login/request`). Every admin gets an email, and the request shows at the top of **Members** with Approve, Reject, and Reject and block. Approving adds the person as a member and emails them a sign-in link. Rejecting sends nothing. A blocked address can't ask again (the form still says thanks, so the block isn't revealed); unblock it from the list at the bottom of Members. A hidden trap field and a limit of 5 requests per network per hour keep bots out. Signing in still needs a members row, so nobody gets in until an admin approves. Needs migration `0011_access_requests.sql`.
 
+## Member addresses
+
+Each member gets their own address on the mail domain, made from their first name (`james@`, then `james2@` for a second James). Admins can change it on the Members page; leave it empty to use the shared outreach address.
+
+- A new conversation goes out from the sender's address, signed `"James Hou, TechShare"`.
+- Replies keep the address the conversation started on, whoever writes them.
+- Mail to a member's address lands in the shared inbox and is assigned to them. This still works after they leave, and for an old address after it's renamed (for conversations that started on it).
+- Reserved and never a member's address: outreach, notify, no-reply, noreply, postmaster, abuse, admin, info, support, hello. Mail to any other unknown address is dropped.
+
+No DNS or Resend changes are needed: the domain's MX already sends every address to Resend.
+
 ## AI agents (MCP)
 
 Volunteers can connect their own AI agent (Claude Code, Claude Desktop, Cursor, or anything that speaks MCP over HTTP) to `APP_URL/api/mcp`. Each person makes a personal access token under **Settings → AI agents**; the token is shown once.

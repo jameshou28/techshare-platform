@@ -1,0 +1,14 @@
+// Member addresses (alias@<mail domain>). Safe to import from client components.
+
+// Never a member's address (mirrors alias_reserved in 0013_member_aliases.sql). notify@ above all:
+// replies to notifications must not come back in as new threads.
+export const RESERVED = ["outreach", "notify", "no-reply", "noreply", "postmaster", "abuse", "admin", "info", "support", "hello"];
+
+export const validAlias = (a: string) => /^[a-z0-9][a-z0-9._-]{0,30}$/.test(a) && !RESERVED.includes(a);
+
+// The address a name gets, as suggest_alias() in 0013 makes it before numbering a clash (which only the DB knows).
+export function aliasFromName(name: string): string | null {
+  const base = name.trim().split(/\s+/)[0].toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 28);
+  if (!base) return null;
+  return RESERVED.includes(base) ? `${base}2` : base;
+}
