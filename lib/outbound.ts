@@ -9,11 +9,11 @@ import { check, supabaseAdmin } from "./supabase/server.ts";
 import { DUPLICATE } from "./enums.ts";
 import { tokenHash } from "./notify-rules.ts";
 import { bareAddress } from "./threading.ts";
+import { mailDomain } from "./alias.ts";
+export { mailDomain };
 
 // OUTREACH_FROM may be "outreach@…" or "Name <outreach@…>"; the display name is set here.
 export const outreachAddress = () => bareAddress(process.env.OUTREACH_FROM!);
-// Members' addresses share the outreach address's domain. "" when unset (preview builds prerender pages without it).
-export const mailDomain = () => process.env.MAIL_DOMAIN ?? "";
 export const aliasAddress = (alias: string) => `${alias}@${mailDomain()}`;
 
 export type SendInput =
@@ -250,7 +250,7 @@ type Who = { sentBy: string; senderName: string; alias: string | null; approvedB
 async function deliver(d: Draft, who: Who, outboxId?: string): Promise<SendResult> {
   // A reply keeps its thread's address; a new conversation starts on the sender's own, if they have one.
   const fromAddr = d.threadId ? (d.mailbox ?? outreachAddress()) : who.alias ? aliasAddress(who.alias) : outreachAddress();
-  const ownId = `<${outboxId ?? crypto.randomUUID()}@${process.env.MAIL_DOMAIN}>`;
+  const ownId = `<${outboxId ?? crypto.randomUUID()}@${mailDomain()}>`;
   const { text, html } = buildEmail({
     body: d.body, senderName: who.senderName, mailingAddress: process.env.ORG_MAILING_ADDRESS, assetBase: process.env.APP_URL!,
   });
