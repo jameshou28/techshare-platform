@@ -2,7 +2,7 @@ import { requireAdmin } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 import { SubmitButton } from "@/components/SubmitButton";
 import { decideRequest, inviteMember, setActive, setAlias, setNeedsApproval, setRole, unblock } from "./actions";
-import { outreachAddress } from "@/lib/outbound";
+import { mailDomain } from "@/lib/outbound";
 import { LocalTime } from "@/components/LocalTime";
 
 // Loads per-user data before showing anything (no Loading fallback; see app/(app)/layout.tsx).
@@ -16,7 +16,7 @@ export default function MembersPage({ searchParams }: { searchParams: Promise<{ 
 
 async function Members({ searchParams }: { searchParams: Promise<{ alias?: string; a?: string }> }) {
   const { alias: aliasError, a: tried } = await searchParams;
-  const domain = outreachAddress().split("@")[1];
+  const domain = mailDomain();
   const me = await requireAdmin();
   const supabase = await supabaseServer();
   const [{ data: members }, { data: requests }] = await Promise.all([

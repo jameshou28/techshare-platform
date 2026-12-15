@@ -12,8 +12,9 @@ import { bareAddress } from "./threading.ts";
 
 // OUTREACH_FROM may be "outreach@…" or "Name <outreach@…>"; the display name is set here.
 export const outreachAddress = () => bareAddress(process.env.OUTREACH_FROM!);
-// A member's own address is on the same domain as the outreach one.
-export const aliasAddress = (alias: string) => `${alias}@${outreachAddress().split("@")[1]}`;
+// Members' addresses share the outreach address's domain. "" when unset (preview builds prerender pages without it).
+export const mailDomain = () => process.env.MAIL_DOMAIN ?? "";
+export const aliasAddress = (alias: string) => `${alias}@${mailDomain()}`;
 
 export type SendInput =
   | { kind: "reply"; threadId: string; body: string }

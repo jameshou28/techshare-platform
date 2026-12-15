@@ -5,7 +5,7 @@ import { resetNotifyEmail, revokeAgentToken, setDisplayName, startNotifyEmail } 
 import { AgentTokenForm } from "./AgentTokenForm";
 import { LocalTime } from "@/components/LocalTime";
 import { CONFIRM_LINK_HOURS } from "@/lib/enums";
-import { aliasAddress, outreachAddress } from "@/lib/outbound";
+import { aliasAddress, mailDomain } from "@/lib/outbound";
 import { NameField } from "@/components/NameField";
 
 // Loads per-user data before showing anything (no Loading fallback; see app/(app)/layout.tsx).
@@ -150,7 +150,7 @@ async function Profile({ searchParams }: { searchParams: Search }) {
           </label>
         ) : (
           // No address yet: saving a name makes one, so show which.
-          <NameField label="Display name" domain={outreachAddress().split("@")[1]} defaultValue={me.name ?? ""} className="field w-72" placeholder="Jamie Rivera" />
+          <NameField label="Display name" domain={mailDomain()} defaultValue={me.name ?? ""} className="field w-72" placeholder="Jamie Rivera" />
         )}
         <SubmitButton pendingText="Saving…" className="btn btn-primary">Save</SubmitButton>
       </form>
