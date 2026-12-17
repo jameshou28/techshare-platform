@@ -108,73 +108,66 @@ async function Members({ searchParams }: { searchParams: Promise<{ alias?: strin
         </p>
       )}
 
-      {/* overflow-x-auto: on a phone the table scrolls inside its card instead of widening the page */}
-      <div className="card overflow-x-auto">
-        <table className="w-full text-left text-sm whitespace-nowrap [&_td]:px-4 [&_th]:px-4">
-          <thead className="border-b border-ink text-xs tracking-wider text-muted uppercase">
-            <tr><th className="py-2">Email</th><th>Name</th><th>Address</th><th>Role</th><th>Approval</th><th>Status</th><th /></tr>
-          </thead>
-          <tbody>
-            {members?.map((m) => (
-              <tr key={m.id} className="border-b border-ink/15">
-                <td className="py-2">{m.email}</td>
-                <td>{m.name}</td>
-                <td>
-                  <form action={setAlias} className="flex items-center gap-1">
+      {/* One row per member that wraps, instead of a wide table you had to scroll sideways. */}
+      <ul className="card divide-y divide-ink/15">
+        {members?.map((m) => (
+          <li key={m.id} className="flex flex-col gap-3 p-4 text-sm">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <span className="min-w-0 break-words">
+                <strong>{m.name || "(no name)"}</strong> <span className="text-muted">{m.email}</span>
+                {(!m.active || !m.user_id) && (
+                  <span className="ml-2 rounded-full bg-line px-2 py-0.5 text-xs">{!m.active ? "Removed" : "Invited"}</span>
+                )}
+              </span>
+              {m.id !== me.id && (
+                <form action={setActive}>
+                  <input type="hidden" name="id" value={m.id} />
+                  <input type="hidden" name="active" value={String(!m.active)} />
+                  <button className={`font-semibold hover:underline ${m.active ? "text-red-700" : "text-sage-dark"}`}>{m.active ? "Remove" : "Restore"}</button>
+                </form>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+              <form action={setAlias} className="flex items-center gap-1">
+                <input type="hidden" name="id" value={m.id} />
+                <input
+                  name="alias" defaultValue={m.alias ?? ""} aria-label={`Address for ${m.email}`} placeholder="shared"
+                  pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{0,30}" className="field w-24 px-2 py-0.5 text-xs"
+                />
+                <span className="text-xs text-muted">@{domain}</span>
+                <SubmitButton pendingText="…" className="btn btn-secondary px-2 py-0.5 text-xs">Save</SubmitButton>
+              </form>
+              {/* The button names the action; the current role is plain text next to it. */}
+              <span className="flex items-center gap-2">
+                <span className="capitalize">{m.role}</span>
+                {m.id !== me.id && (
+                  <form action={setRole}>
                     <input type="hidden" name="id" value={m.id} />
-                    <input
-                      name="alias" defaultValue={m.alias ?? ""} aria-label={`Address for ${m.email}`} placeholder="shared"
-                      pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{0,30}" className="field w-24 px-2 py-0.5 text-xs"
-                    />
-                    <span className="text-xs text-muted">@{domain}</span>
-                    <SubmitButton pendingText="…" className="btn btn-secondary px-2 py-0.5 text-xs">Save</SubmitButton>
+                    <input type="hidden" name="role" value={m.role === "admin" ? "member" : "admin"} />
+                    <SubmitButton pendingText="Saving…" className="btn btn-secondary px-3 py-0.5 text-xs">
+                      {m.role === "admin" ? "Make member" : "Make admin"}
+                    </SubmitButton>
                   </form>
-                </td>
-                <td>
-                  {/* The button names the action; the current role is plain text next to it. */}
-                  <span className="flex items-center gap-2">
-                    <span className="capitalize">{m.role}</span>
-                    {m.id !== me.id && (
-                      <form action={setRole}>
-                        <input type="hidden" name="id" value={m.id} />
-                        <input type="hidden" name="role" value={m.role === "admin" ? "member" : "admin"} />
-                        <SubmitButton pendingText="Saving…" className="btn btn-secondary px-3 py-0.5 text-xs">
-                          {m.role === "admin" ? "Make member" : "Make admin"}
-                        </SubmitButton>
-                      </form>
-                    )}
-                  </span>
-                </td>
-                <td>
-                  {m.role === "admin" ? <span className="text-muted">—</span> : (
-                    <form action={setNeedsApproval}>
-                      <input type="hidden" name="id" value={m.id} />
-                      <input type="hidden" name="on" value={String(!m.needs_approval)} />
-                      <button
-                        aria-pressed={m.needs_approval}
-                        className={`btn px-3 py-0.5 text-xs ${m.needs_approval ? "btn-primary" : "btn-secondary"}`}
-                        title={m.needs_approval ? "Click to let them send without approval" : "Click to require an admin's OK on their emails"}
-                      >
-                        {m.needs_approval ? "Required" : "Not required"}
-                      </button>
-                    </form>
-                  )}
-                </td>
-                <td>{!m.active ? "Removed" : m.user_id ? "Active" : "Invited"}</td>
-                <td className="text-right">
-                  {m.id !== me.id && (
-                    <form action={setActive}>
-                      <input type="hidden" name="id" value={m.id} />
-                      <input type="hidden" name="active" value={String(!m.active)} />
-                      <button className={`font-semibold hover:underline ${m.active ? "text-red-700" : "text-sage-dark"}`}>{m.active ? "Remove" : "Restore"}</button>
-                    </form>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                )}
+              </span>
+              {m.role !== "admin" && (
+                <form action={setNeedsApproval} className="flex items-center gap-2">
+                  <span>Approval</span>
+                  <input type="hidden" name="id" value={m.id} />
+                  <input type="hidden" name="on" value={String(!m.needs_approval)} />
+                  <button
+                    aria-pressed={m.needs_approval}
+                    className={`btn px-3 py-0.5 text-xs ${m.needs_approval ? "btn-primary" : "btn-secondary"}`}
+                    title={m.needs_approval ? "Click to let them send without approval" : "Click to require an admin's OK on their emails"}
+                  >
+                    {m.needs_approval ? "Required" : "Not required"}
+                  </button>
+                </form>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
       {blocked.length > 0 && (
         <details className="text-sm">
           <summary className="cursor-pointer font-semibold">Blocked addresses ({blocked.length})</summary>

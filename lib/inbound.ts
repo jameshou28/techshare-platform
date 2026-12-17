@@ -110,6 +110,7 @@ export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachA
       in_reply_to: refs[0] ?? null,
       from_addr: email.from,
       to_addrs: email.to,
+      cc_addrs: email.cc ?? [],
       subject: email.subject,
       html: email.html,
       text: email.text,

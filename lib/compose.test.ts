@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildEmail, fromHeader, isEmail, replySubject, textToHtml, threadingHeaders, withFooter } from "./compose.ts";
+import { buildEmail, fromHeader, isEmail, parseRecipients, replyAllCc, replySubject, textToHtml, threadingHeaders, withFooter } from "./compose.ts";
 
 test("reply subject gets one Re:", () => {
   assert.equal(replySubject("Partnership"), "Re: Partnership");
@@ -51,4 +51,18 @@ test("From: a member's address carries their name, quoted; the shared one the or
   assert.equal(fromHeader("james@x.org", "James Hou", false), '"James Hou, TechShare" <james@x.org>');
   assert.equal(fromHeader("james@x.org", 'Ja"mes\\', false), '"James, TechShare" <james@x.org>');
   assert.equal(fromHeader("outreach@x.org", "James Hou", true), "The TechShare Project <outreach@x.org>");
+});
+
+test("recipient boxes: split, lowercase, each address once", () => {
+  assert.deepEqual(parseRecipients({ to: "A@x.org, b@x.org;c@x.org  a@x.org", cc: "b@x.org d@x.org", bcc: "D@x.org e@x.org" }), {
+    to: ["a@x.org", "b@x.org", "c@x.org"], cc: ["d@x.org"], bcc: ["e@x.org"],
+  });
+  assert.deepEqual(parseRecipients({ to: "", cc: undefined }), { to: [], cc: [], bcc: [] });
+  assert.deepEqual(parseRecipients({ to: "a@x.org", cc: "Bob <b@x.org>" }), { bad: "Bob" });
+});
+
+test("reply all: everyone on the last email but the contact and us", () => {
+  const last = { from_addr: "Teacher <T@school.org>", to_addrs: ["james@mail.ts.org"], cc_addrs: ["boss@school.org", "principal@school.org"] };
+  assert.deepEqual(replyAllCc(last, "principal@school.org", "mail.ts.org"), ["t@school.org", "boss@school.org"]);
+  assert.deepEqual(replyAllCc(undefined, "a@b.org", "mail.ts.org"), []);
 });

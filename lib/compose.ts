@@ -1,5 +1,5 @@
 // Pure helpers for building outbound mail. No I/O, so node --test runs them directly.
-import { isMessageId } from "./threading.ts";
+import { bareAddress, isMessageId } from "./threading.ts";
 
 export function replySubject(subject: string): string {
   const s = subject.trim();
@@ -79,4 +79,33 @@ export function threadingHeaders(messageIdsOldestFirst: string[], ownId: string)
 // trailing dot (a different spelling of the same address would slip past an opt-out lookup).
 export function isEmail(s: string): boolean {
   return /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;".]+$/.test(s);
+}
+
+export type Recipients = { to: string[]; cc: string[]; bcc: string[] };
+export const MAX_RECIPIENTS = 20;
+
+// The To / Cc / Bcc boxes: addresses split on commas, semicolons or spaces, lowercased. Each address goes out once,
+// in the first field it appears in (To, then Cc, then Bcc). Returns the first bad address instead.
+export function parseRecipients(fields: { to: string; cc?: string; bcc?: string }): Recipients | { bad: string } {
+  const seen = new Set<string>();
+  const out: Recipients = { to: [], cc: [], bcc: [] };
+  for (const key of ["to", "cc", "bcc"] as const) {
+    for (const raw of (fields[key] ?? "").split(/[\s,;]+/)) {
+      const a = raw.trim().toLowerCase();
+      if (!a) continue;
+      if (!isEmail(a)) return { bad: raw.trim() };
+      if (seen.has(a)) continue;
+      seen.add(a);
+      out[key].push(a);
+    }
+  }
+  return out;
+}
+
+// Reply all: everyone on the latest message (sender, To, Cc) except the contact, who is always the To, and our own
+// addresses. Bcc never carries over. Pre-fills the reply's Cc box.
+export function replyAllCc(last: { from_addr: string; to_addrs: string[]; cc_addrs: string[] } | undefined, contact: string, domain: string): string[] {
+  if (!last) return [];
+  const all = [last.from_addr, ...last.to_addrs, ...last.cc_addrs].map(bareAddress);
+  return [...new Set(all)].filter((a) => a && a !== contact && !a.endsWith(`@${domain}`));
 }

@@ -2,7 +2,7 @@ import type { AuthInfo } from "@modelcontextprotocol/server";
 import { createMcpHandler, withMcpAuth } from "mcp-handler";
 import { z } from "zod";
 import { agentSession, type AgentSession } from "@/lib/agent-auth";
-import { isEmail } from "@/lib/compose";
+import { isEmail, MAX_RECIPIENTS, parseRecipients } from "@/lib/compose";
 import { STAGES, THREAD_STATUSES } from "@/lib/enums";
 import { notifyAssigned, notifyLater } from "@/lib/notify";
 import { aliasAddress, outreachAddress, sendOutbound, type SendResult } from "@/lib/outbound";
@@ -19,6 +19,16 @@ const json = (data: unknown) => ({ content: [{ type: "text" as const, text: JSON
 const fail = (message: string) => ({ isError: true, content: [{ type: "text" as const, text: message }] });
 const like = (s: string) => `%${s.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
 const id = z.uuid();
+
+// Extra recipients for send_reply / send_email, besides the contact. Same checks as the app's To / Cc / Bcc boxes.
+const addresses = (what: string) => z.array(z.string().max(320)).max(MAX_RECIPIENTS - 1).default([]).describe(what);
+const copies = {
+  also_to: addresses("More To addresses besides the contact."),
+  cc: addresses("Cc addresses."),
+  bcc: addresses("Bcc addresses: they get a copy, hidden from everyone else."),
+};
+const extraRecipients = (c: { also_to: string[]; cc: string[]; bcc: string[] }) =>
+  parseRecipients({ to: c.also_to.join(","), cc: c.cc.join(","), bcc: c.bcc.join(",") });
 
 const WHY_QUEUED = {
   approval: "Your emails need an admin's approval, so it waits for one.",
@@ -113,7 +123,7 @@ const handler = createMcpHandler(
         const { db } = session(ctx);
         const [{ data: t }, { data: msgs }, { data: drafts }] = await Promise.all([
           db.from("threads").select("id, subject, status, contacts(id, email, org_name, stage, opted_out, notes), thread_assignees(members(id, name, email)), thread_labels(labels(name))").eq("id", thread_id).maybeSingle(),
-          db.from("messages").select("direction, from_addr, to_addrs, created_at, text, html, via, sender:members!messages_sent_by_fkey(name, email)").eq("thread_id", thread_id).order("created_at"),
+          db.from("messages").select("direction, from_addr, to_addrs, cc_addrs, bcc_addrs, created_at, text, html, sender:members!messages_sent_by_fkey(name, email)").eq("thread_id", thread_id).order("created_at"),
           db.from("outbox").select("status, body, review_note, created_at").eq("thread_id", thread_id),
         ]);
         if (!t) return fail("No thread with that id that you can see.");
@@ -169,12 +179,14 @@ const handler = createMcpHandler(
       {
         title: "Reply on a thread",
         description:
-          "Replies to the thread's contact from the shared outreach address, signed with your name. Every email goes through a safety scan. It waits for a person to approve it if the scan flags it, if it's this agent's first email, or if your emails need approval; otherwise it's sent.",
-        inputSchema: z.object({ thread_id: id, body: z.string().min(1).max(20000) }),
+          "Replies to the thread's contact from the thread's address, signed with your name. Nobody else is copied unless you list them: to reply all, pass the people read_thread shows on the last message (from, to_addrs, cc_addrs) in cc, leaving out the contact and TechShare addresses. Every email goes through a safety scan. It waits for a person to approve it if the scan flags it, if it's this agent's first email, or if your emails need approval; otherwise it's sent.",
+        inputSchema: z.object({ thread_id: id, body: z.string().min(1).max(20000), ...copies }),
       },
-      async ({ thread_id, body }, ctx) => {
+      async ({ thread_id, body, ...c }, ctx) => {
         const { db, me, tokenId, trusted } = session(ctx);
-        return sendOutcome(await sendOutbound(db, me, { kind: "reply", threadId: thread_id, body }, { agent: { tokenId, trusted } }));
+        const extra = extraRecipients(c);
+        if ("bad" in extra) return fail(`"${extra.bad}" isn't a plain email address.`);
+        return sendOutcome(await sendOutbound(db, me, { kind: "reply", threadId: thread_id, body, extra }, { agent: { tokenId, trusted } }));
       },
     );
 
@@ -183,21 +195,24 @@ const handler = createMcpHandler(
       {
         title: "Start a conversation",
         description:
-          "Starts a new conversation from the shared outreach address, signed with your name. Refuses if the team has already emailed this address (use send_reply on that thread instead) unless allow_existing_contact is true. Same safety-scan and approval rules as send_reply.",
+          "Starts a new conversation with `to` as its contact, from your own TechShare address (or the shared one if you have none), signed with your name. Refuses if the team has already emailed this address (use send_reply on that thread instead) unless allow_existing_contact is true. Same safety-scan and approval rules as send_reply.",
         inputSchema: z.object({
           to: z.string().max(320),
           org_name: z.string().max(200).optional(),
           subject: z.string().min(1).max(300),
           body: z.string().min(1).max(20000),
           allow_existing_contact: z.boolean().default(false).describe("Only when your user explicitly wants a second, separate conversation."),
+          ...copies,
         }),
       },
-      async ({ to, org_name, subject, body, allow_existing_contact }, ctx) => {
+      async ({ to, org_name, subject, body, allow_existing_contact, ...c }, ctx) => {
         const { db, me, tokenId, trusted } = session(ctx);
-        if (!isEmail(to.trim())) return fail("Use one plain email address, like name@org.org.");
+        if (!isEmail(to.trim())) return fail("Use one plain email address, like name@org.org. Put anyone else in also_to, cc or bcc.");
+        const extra = extraRecipients(c);
+        if ("bad" in extra) return fail(`"${extra.bad}" isn't a plain email address.`);
         return sendOutcome(
           await sendOutbound(
-            db, me, { kind: "new", to: to.trim(), orgName: org_name?.trim() || null, subject, body },
+            db, me, { kind: "new", to: to.trim(), orgName: org_name?.trim() || null, subject, body, extra },
             { allowExisting: allow_existing_contact, agent: { tokenId, trusted } },
           ),
         );

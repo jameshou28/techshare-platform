@@ -10,6 +10,9 @@ import { SubmitButton } from "@/components/SubmitButton";
 import { replyAction } from "../../send-actions";
 import { deleteThread } from "../../manage-actions";
 import { ThreadControls } from "./ThreadControls";
+import { CopyFields } from "@/components/CopyFields";
+import { replyAllCc } from "@/lib/compose";
+import { mailDomain } from "@/lib/outbound";
 
 // Loads per-user data before showing anything (no Loading fallback; see app/(app)/layout.tsx).
 export const instant = false;
@@ -43,7 +46,7 @@ async function Thread({ params }: { params: Params }) {
       .maybeSingle(),
     supabase
       .from("messages")
-      .select("id, direction, from_addr, to_addrs, created_at, html, text, attachments, scan, scan_override_by, members!messages_sent_by_fkey(name, email), approver:members!messages_approved_by_fkey(name, email)")
+      .select("id, direction, from_addr, to_addrs, cc_addrs, bcc_addrs, created_at, html, text, attachments, scan, scan_override_by, members!messages_sent_by_fkey(name, email), approver:members!messages_approved_by_fkey(name, email)")
       .eq("thread_id", id)
       .order("created_at"),
     // Replies waiting for an admin. RLS: admins see all, members only their own.
@@ -65,6 +68,7 @@ async function Thread({ params }: { params: Params }) {
   const onThread = (thread.thread_labels as { label_id: string }[]).map((l) => l.label_id);
   const canSee = new Set((viewers ?? []) as string[]);
   const needsApproval = me.role !== "admin" && me.needs_approval;
+  const cc = contact ? replyAllCc(messages?.at(-1), contact.email, mailDomain()) : [];
 
   return (
     <div className="grid gap-6 md:grid-cols-[1fr_16rem]">
@@ -99,6 +103,8 @@ async function Thread({ params }: { params: Params }) {
                       </span>
                     )}
                     <span className="text-muted"> → {(m.to_addrs as string[]).join(", ")}</span>
+                    {m.cc_addrs.length > 0 && <span className="text-muted"> · cc {m.cc_addrs.join(", ")}</span>}
+                    {m.bcc_addrs.length > 0 && <span className="text-muted"> · bcc {m.bcc_addrs.join(", ")}</span>}
                   </span>
                   <span className="text-muted"><LocalTime iso={m.created_at} /></span>
                 </div>
@@ -154,6 +160,7 @@ async function Thread({ params }: { params: Params }) {
             >
               <input type="hidden" name="threadId" value={thread.id} />
               <textarea name="body" required rows={6} aria-label="Reply" className="field" />
+              <CopyFields alsoTo cc={cc.join(", ")} />
             </SendForm>
           </section>
         )}

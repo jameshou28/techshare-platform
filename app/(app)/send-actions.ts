@@ -3,19 +3,24 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireMember } from "@/lib/auth";
-import { isEmail } from "@/lib/compose";
+import { parseRecipients } from "@/lib/compose";
 import { sendOutbound } from "@/lib/outbound";
 import { supabaseServer } from "@/lib/supabase/server";
 import type { FormState } from "@/components/SendForm";
 
+const field = (fd: FormData, name: string) => String(fd.get(name) ?? "");
+const badAddress = (bad: string) => ({ error: `“${bad}” isn't an email address. Separate addresses with commas.` });
+
 export async function replyAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const me = await requireMember();
-  const threadId = String(formData.get("threadId") ?? "");
+  const threadId = field(formData, "threadId");
+  const extra = parseRecipients({ to: field(formData, "alsoTo"), cc: field(formData, "cc"), bcc: field(formData, "bcc") });
+  if ("bad" in extra) return badAddress(extra.bad);
   const res = await sendOutbound(
     await supabaseServer(),
     me,
-    { kind: "reply", threadId, body: String(formData.get("body") ?? "") },
-    { confirmToken: formData.get("confirm") === "on" ? String(formData.get("confirmToken") ?? "") : undefined },
+    { kind: "reply", threadId, body: field(formData, "body"), extra },
+    { confirmToken: formData.get("confirm") === "on" ? field(formData, "confirmToken") : undefined },
   );
   if (!res.ok) return { error: res.error, scan: res.scan, needs: res.needs, confirmToken: res.confirmToken, existing: res.existing };
   revalidatePath(`/threads/${threadId}`);
@@ -24,21 +29,25 @@ export async function replyAction(_prev: FormState, formData: FormData): Promise
 
 export async function composeAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const me = await requireMember();
-  const to = String(formData.get("to") ?? "").trim();
-  if (!isEmail(to)) return { error: "Enter one plain email address, like name@org.org." };
+  const r = parseRecipients({ to: field(formData, "to"), cc: field(formData, "cc"), bcc: field(formData, "bcc") });
+  if ("bad" in r) return badAddress(r.bad);
+  const [to, ...alsoTo] = r.to;
+  if (!to) return { error: "Add at least one address under To." };
   const res = await sendOutbound(
     await supabaseServer(),
     me,
     {
       kind: "new",
       to,
-      orgName: String(formData.get("orgName") ?? "").trim() || null,
-      subject: String(formData.get("subject") ?? ""),
-      body: String(formData.get("body") ?? ""),
+      orgName: field(formData, "orgName").trim() || null,
+      subject: field(formData, "subject"),
+      body: field(formData, "body"),
+      extra: { to: alsoTo, cc: r.cc, bcc: r.bcc },
     },
     {
-      confirmToken: formData.get("confirm") === "on" ? String(formData.get("confirmToken") ?? "") : undefined,
+      confirmToken: formData.get("confirm") === "on" ? field(formData, "confirmToken") : undefined,
       allowExisting: formData.get("allowExisting") === "on",
+      from: formData.has("from") ? field(formData, "from") : undefined,
     },
   );
   if (!res.ok) return { error: res.error, scan: res.scan, needs: res.needs, confirmToken: res.confirmToken, existing: res.existing };

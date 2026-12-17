@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Member } from "./auth.ts";
 import { resend } from "./resend.ts";
-import { buildEmail, fromHeader, normalizeNewlines, replySubject, threadingHeaders } from "./compose.ts";
+import { buildEmail, fromHeader, MAX_RECIPIENTS, normalizeNewlines, replySubject, threadingHeaders, type Recipients } from "./compose.ts";
 import { notifyApprovers, notifyAuthor, notifyLater, notifySent } from "./notify.ts";
 import { scanOutgoing } from "./scan.ts";
 import { decide, type ScanResult } from "./scan-rules.ts";
@@ -16,9 +16,10 @@ export { mailDomain };
 export const outreachAddress = () => bareAddress(process.env.OUTREACH_FROM!);
 export const aliasAddress = (alias: string) => `${alias}@${mailDomain()}`;
 
+// `extra`: recipients besides the contact (more To, Cc, Bcc). The contact is the thread's one To that always gets it.
 export type SendInput =
-  | { kind: "reply"; threadId: string; body: string }
-  | { kind: "new"; to: string; orgName: string | null; subject: string; body: string };
+  | { kind: "reply"; threadId: string; body: string; extra?: Recipients }
+  | { kind: "new"; to: string; orgName: string | null; subject: string; body: string; extra?: Recipients };
 
 // sent: the email went out even though something after it failed, so it must not be offered again.
 // existing: a new conversation to someone the team has already emailed (see sendOutbound).
@@ -50,20 +51,24 @@ type Draft = {
   subject: string;
   body: string;
   priorIds: string[];
+  extra: Recipients;
 };
 
 // Sends one email as the signed-in member and records it, or queues it if an admin has to approve
 // their emails. `db` is the member's own client, so RLS applies to every read and write.
 // Every email is scanned first (lib/scan.ts); `confirmToken` is the sender's "send anyway" for the text they saw.
+// `from` (admins, new conversations only): send from another member's address (their alias) or the shared one ("").
 export async function sendOutbound(
   db: SupabaseClient,
   me: Member,
   input: SendInput,
-  opts: { confirmToken?: string; allowExisting?: boolean; agent?: AgentSender } = {},
+  opts: { confirmToken?: string; allowExisting?: boolean; agent?: AgentSender; from?: string } = {},
 ): Promise<SendResult> {
   const p = await prepare(db, input);
   if (!p.ok) return p;
   const d = p.draft;
+  const as = await sendAs(me, input, opts.from);
+  if ("error" in as) return { ok: false, error: as.error };
   if (input.kind === "new" && !opts.allowExisting) {
     const dup = await alreadyContacted(d.contact.email, db);
     if (dup) return dup;
@@ -74,7 +79,7 @@ export async function sendOutbound(
     const reason: QueueReason | null =
       scan.verdict !== "ok" ? "flagged" : me.role !== "admin" && me.needs_approval ? "approval" : !opts.agent.trusted ? "agent_first" : null;
     if (reason) return queue(me, d, scan, reason, opts.agent.tokenId);
-    return deliver(d, { sentBy: me.id, senderName: me.name || me.email, alias: me.alias, approvedBy: null, scan, overrideBy: null });
+    return deliver(d, { ...as, sentBy: me.id, approvedBy: null, scan, overrideBy: null });
   }
   const token = contentToken(d.subject, d.body);
   const decision = decide(scan.verdict, { confirmed: opts.confirmToken === token, isAdmin: me.role === "admin" });
@@ -89,7 +94,20 @@ export async function sendOutbound(
   }
 
   if (me.role !== "admin" && me.needs_approval) return queue(me, d, scan, "approval");
-  return deliver(d, { sentBy: me.id, senderName: me.name || me.email, alias: me.alias, approvedBy: null, scan, overrideBy: decision.override ? me.id : null });
+  return deliver(d, { ...as, sentBy: me.id, approvedBy: null, scan, overrideBy: decision.override ? me.id : null });
+}
+
+// Whose address and name a new email goes out under. Normally the sender's own; an admin may pick another member's
+// address (it then carries that member's name and signature, and they own the thread) or the shared one.
+async function sendAs(me: Member, input: SendInput, from: string | undefined): Promise<Pick<Who, "alias" | "senderName" | "owner"> | { error: string }> {
+  const own = { alias: me.alias, senderName: me.name || me.email, owner: me.id };
+  if (from === undefined || from === (me.alias ?? "")) return own;
+  if (me.role !== "admin") return { error: "Only admins can send from another address." };
+  if (input.kind !== "new") return { error: "A reply always goes out from its conversation's address." };
+  if (from === "") return { ...own, alias: null };
+  const { data: m } = await supabaseAdmin().from("members").select("id, name, email, alias").eq("alias", from).eq("active", true).maybeSingle();
+  if (!m) return { error: `No current member has the address ${from}@${mailDomain()}.` };
+  return { alias: m.alias, senderName: m.name || m.email, owner: m.id };
 }
 
 // Before a new conversation: has the team already emailed this address, or is an email to it waiting for approval?
@@ -134,7 +152,7 @@ export async function approveQueued(db: SupabaseClient, admin: Member, outboxId:
       .update({ status: "sending", claimed_at: claimedAt, error: null })
       .eq("id", outboxId)
       .or(`status.eq.pending,and(status.eq.sending,claimed_at.lt."${stale}")`)
-      .select("id, author_id, thread_id, to_addr, org_name, subject, body, scan, token_id, author:members!outbox_author_id_fkey(name, email, alias, active)")
+      .select("id, author_id, thread_id, to_addr, also_to, cc_addrs, bcc_addrs, org_name, subject, body, scan, token_id, author:members!outbox_author_id_fkey(name, email, alias, active)")
       .maybeSingle(),
   );
   if (!q) return; // already sent, being sent, withdrawn or sent back
@@ -152,12 +170,13 @@ export async function approveQueued(db: SupabaseClient, admin: Member, outboxId:
     if (!canSee) return release("The author can no longer see this thread. Send it back instead.");
   }
 
-  // Checked again now: the contact may have opted out since it was written.
+  // Checked again now: the contact (or anyone copied) may have opted out since it was written.
+  const extra: Recipients = { to: q.also_to, cc: q.cc_addrs, bcc: q.bcc_addrs };
   const p = await prepare(
     db,
     q.thread_id
-      ? { kind: "reply", threadId: q.thread_id, body: q.body }
-      : { kind: "new", to: q.to_addr, orgName: q.org_name, subject: q.subject, body: q.body },
+      ? { kind: "reply", threadId: q.thread_id, body: q.body, extra }
+      : { kind: "new", to: q.to_addr, orgName: q.org_name, subject: q.subject, body: q.body, extra },
   );
   if (p.ok && p.draft.contact.email !== q.to_addr) {
     return release(`This thread's contact is now ${p.draft.contact.email}, not ${q.to_addr} as written. Send it back instead.`);
@@ -166,7 +185,7 @@ export async function approveQueued(db: SupabaseClient, admin: Member, outboxId:
   const res = p.ok
     ? await deliver(
         p.draft,
-        { sentBy: q.author_id, senderName: author.name || author.email, alias: author.alias, approvedBy: admin.id, scan, overrideBy: scan.verdict === "ok" ? null : q.author_id },
+        { sentBy: q.author_id, senderName: author.name || author.email, alias: author.alias, owner: q.author_id, approvedBy: admin.id, scan, overrideBy: scan.verdict === "ok" ? null : q.author_id },
         q.id,
       )
     : p;
@@ -218,7 +237,19 @@ async function prepare(db: SupabaseClient, input: SendInput): Promise<{ ok: true
   }
 
   if (contact.opted_out) return { ok: false, error: `${contact.email} opted out. Don't email them.` };
-  return { ok: true, draft: { contact, threadId, mailbox, orgName: input.kind === "new" ? input.orgName : null, subject, body, priorIds } };
+
+  const notContact = (list: string[] = []) => list.filter((a) => a !== contact.email);
+  const extra: Recipients = { to: notContact(input.extra?.to), cc: notContact(input.extra?.cc), bcc: notContact(input.extra?.bcc) };
+  const copied = [...extra.to, ...extra.cc, ...extra.bcc];
+  // Our own addresses would come straight back in through the webhook as a "reply".
+  const ours = copied.find((a) => a.endsWith(`@${mailDomain()}`));
+  if (ours) return { ok: false, error: `${ours} is a TechShare inbox. Leave it off; the team already sees this conversation.` };
+  if (copied.length + 1 > MAX_RECIPIENTS) return { ok: false, error: `That's more than ${MAX_RECIPIENTS} recipients.` };
+  if (copied.length) {
+    const { data: out } = await db.from("contacts").select("email").in("email", copied).eq("opted_out", true).limit(1);
+    if (out?.length) return { ok: false, error: `${out[0].email} opted out. Take them off this email.` };
+  }
+  return { ok: true, draft: { contact, threadId, mailbox, orgName: input.kind === "new" ? input.orgName : null, subject, body, priorIds, extra } };
 }
 
 // The service-role client writes the draft: members can't insert into outbox themselves
@@ -228,6 +259,9 @@ async function queue(me: Member, d: Draft, scan: ScanResult, reason: QueueReason
     author_id: me.id,
     thread_id: d.threadId,
     to_addr: d.contact.email,
+    also_to: d.extra.to,
+    cc_addrs: d.extra.cc,
+    bcc_addrs: d.extra.bcc,
     org_name: d.orgName,
     subject: d.subject,
     body: d.body,
@@ -239,7 +273,10 @@ async function queue(me: Member, d: Draft, scan: ScanResult, reason: QueueReason
   return { ok: true, queued: true, threadId: d.threadId, reason };
 }
 
-type Who = { sentBy: string; senderName: string; alias: string | null; approvedBy: string | null; scan: ScanResult; overrideBy: string | null };
+// alias + senderName: the From address and signature. owner: who takes an unowned thread (the address's owner).
+type Who = {
+  sentBy: string; senderName: string; alias: string | null; owner: string; approvedBy: string | null; scan: ScanResult; overrideBy: string | null;
+};
 
 // Sends a prepared email and records it. Nothing is saved unless Resend accepted it.
 // Recording uses the service role: the caller's own client already decided visibility in prepare(), and
@@ -258,7 +295,9 @@ async function deliver(d: Draft, who: Who, outboxId?: string): Promise<SendResul
   const { data: sent, error: sendErr } = await resend.emails.send(
     {
       from: fromHeader(fromAddr, who.senderName, fromAddr === outreachAddress()),
-      to: [d.contact.email],
+      to: [d.contact.email, ...d.extra.to],
+      ...(d.extra.cc.length ? { cc: d.extra.cc } : {}),
+      ...(d.extra.bcc.length ? { bcc: d.extra.bcc } : {}),
       subject: d.subject,
       text,
       html,
@@ -308,7 +347,9 @@ async function deliver(d: Draft, who: Who, outboxId?: string): Promise<SendResul
     message_id_header: ownId,
     in_reply_to: d.priorIds.at(-1) ?? null,
     from_addr: fromAddr,
-    to_addrs: [contact.email],
+    to_addrs: [contact.email, ...d.extra.to],
+    cc_addrs: d.extra.cc,
+    bcc_addrs: d.extra.bcc,
     subject: d.subject,
     html: null, // ours is plain text; the view shows `text`
     text,
@@ -326,9 +367,10 @@ async function deliver(d: Draft, who: Who, outboxId?: string): Promise<SendResul
   if (contact.stage === "new") contactPatch.stage = "contacted";
   if (d.orgName && !contact.org_name) contactPatch.org_name = d.orgName; // compose to a known contact with no org yet
   if (Object.keys(contactPatch).length) await db.from("contacts").update({ ...contactPatch, updated_at: now }).eq("id", contact.id);
-  // Whoever writes on an unowned thread owns it (the author, for approved emails). Best-effort, like the above.
+  // Whoever writes on an unowned thread owns it (the author for approved emails, the address's owner when an admin
+  // sent from someone else's address). Best-effort, like the above.
   const { count: owners } = await db.from("thread_assignees").select("member_id", { count: "exact", head: true }).eq("thread_id", threadId);
-  if (owners === 0) await db.from("thread_assignees").upsert({ thread_id: threadId, member_id: who.sentBy }, { ignoreDuplicates: true });
+  if (owners === 0) await db.from("thread_assignees").upsert({ thread_id: threadId, member_id: who.owner }, { ignoreDuplicates: true });
 
   const sentThread = threadId;
   notifyLater(() => notifySent(sentThread, { by: [who.sentBy, who.approvedBy], byName: who.senderName, to: contact.email, body: d.body }));

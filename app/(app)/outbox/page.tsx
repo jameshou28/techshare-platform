@@ -20,7 +20,7 @@ export default function OutboxPage() {
 
 type Person = { name: string | null; email: string } | null;
 type Draft = {
-  id: string; thread_id: string | null; to_addr: string; org_name: string | null; subject: string; body: string;
+  id: string; thread_id: string | null; to_addr: string; also_to: string[]; cc_addrs: string[]; bcc_addrs: string[]; org_name: string | null; subject: string; body: string;
   scan: ScanResult; status: "pending" | "sending" | "rejected"; error: string | null; review_note: string | null; created_at: string; token_id: string | null;
   author: Person; reviewer: Person;
 };
@@ -34,7 +34,7 @@ async function Outbox() {
   // RLS: admins get every draft, members only their own.
   let q = db
     .from("outbox")
-    .select("id, thread_id, to_addr, org_name, subject, body, scan, status, error, review_note, created_at, token_id, author:members!outbox_author_id_fkey(name, email), reviewer:members!outbox_reviewed_by_fkey(name, email)")
+    .select("id, thread_id, to_addr, also_to, cc_addrs, bcc_addrs, org_name, subject, body, scan, status, error, review_note, created_at, token_id, author:members!outbox_author_id_fkey(name, email), reviewer:members!outbox_reviewed_by_fkey(name, email)")
     .order("created_at");
   if (isAdmin) q = q.in("status", ["pending", "sending"]);
   const { data } = check(await q); // an empty list must mean nothing is waiting, not that the query failed
@@ -72,6 +72,9 @@ async function Outbox() {
                 <h2 className="font-display text-lg font-bold">{d.subject || "(no subject)"}</h2>
                 <p className="text-muted">
                   To {d.org_name ? `${d.org_name} (${d.to_addr})` : d.to_addr}
+                  {d.also_to.length > 0 && `, ${d.also_to.join(", ")}`}
+                  {d.cc_addrs.length > 0 && ` · cc ${d.cc_addrs.join(", ")}`}
+                  {d.bcc_addrs.length > 0 && ` · bcc ${d.bcc_addrs.join(", ")}`}
                   {isAdmin && ` · written by ${who(d.author)}`}
                 </p>
                 {isAdmin && d.token_id && (
