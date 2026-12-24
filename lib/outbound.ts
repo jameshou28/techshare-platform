@@ -255,9 +255,9 @@ async function prepare(db: SupabaseClient, input: SendInput): Promise<{ ok: true
   const notContact = (list: string[] = []) => list.filter((a) => a !== contact.email);
   const extra: Recipients = { to: notContact(input.extra?.to), cc: notContact(input.extra?.cc), bcc: notContact(input.extra?.bcc) };
   const copied = [...extra.to, ...extra.cc, ...extra.bcc];
-  // Our own addresses would come straight back in through the webhook as a "reply".
-  const ours = copied.find((a) => a.endsWith(`@${mailDomain()}`));
-  if (ours) return { ok: false, error: `${ours} is a TechShare inbox. Leave it off; the team already sees this conversation.` };
+  // Our own addresses only lead back to this app, and mail from ourselves is dropped there (lib/inbound.ts).
+  const ours = [contact.email, ...copied].find((a) => a.endsWith(`@${mailDomain()}`));
+  if (ours) return { ok: false, error: `${ours} is a TechShare address, so it can't be emailed from here. To bring in a teammate, assign them to the conversation instead.` };
   if (copied.length + 1 > MAX_RECIPIENTS) return { ok: false, error: `That's more than ${MAX_RECIPIENTS} recipients.` };
   if (copied.length) {
     const { data: out } = await db.from("contacts").select("email").in("email", copied).eq("opted_out", true).limit(1);
