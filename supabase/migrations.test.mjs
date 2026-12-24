@@ -190,6 +190,33 @@ for (const bad of ["notify", "Bad", "-x", "a b"]) {
 }
 await assert.rejects(db.query(`update members set alias = 'val' where email = 'j2@x.org'`), /unique|duplicate/);
 
+// Group addresses (0015): a label with an address. Its threads carry the label from the moment they exist.
+await db.exec(`insert into members (email, name) values ('p1@x.org', 'Pone'), ('p2@x.org', 'Ptwo'), ('p3@x.org', 'Pthree')`);
+const person = {};
+for (const p of ["p1", "p2", "p3"]) person[p] = { uid: await mk(`${p}@x.org`), id: await id(`select id from members where email = $1`, [`${p}@x.org`]) };
+const group = async (alias, ...people) => {
+  const g = await asUser(adminUid, () => id(`insert into labels (name, alias, restricted) values ($1, $1, true) returning id`, [alias]));
+  for (const p of people) await asUser(adminUid, () => db.query(`insert into label_access values ($1, $2)`, [g, person[p].id]));
+  return g;
+};
+const edu = await group("eduquality", "p1", "p2");
+await group("dev", "p1", "p3");
+const mailTo = (alias) => id(`insert into threads (contact_id, mailbox) values ($1, $2) returning id`, [contact, `${alias}@mail.x.org`]);
+const eduThread = await mailTo("eduquality"), devThread = await mailTo("dev"), pvtThread = await mailTo("nogroup");
+const groupThreadsSeenBy = async (uid) =>
+  (await asUser(uid, () => db.query(`select id from threads where id = any ($1)`, [[eduThread, devThread, pvtThread]]))).rows.map((r) => r.id).sort();
+assert.deepEqual(await groupThreadsSeenBy(person.p1.uid), [eduThread, devThread, pvtThread].sort(), "in both groups");
+assert.deepEqual(await groupThreadsSeenBy(person.p2.uid), [eduThread, pvtThread].sort(), "eduquality only");
+assert.deepEqual(await groupThreadsSeenBy(person.p3.uid), [devThread, pvtThread].sort(), "dev only");
+assert.deepEqual(await groupThreadsSeenBy(adminUid), [eduThread, devThread, pvtThread].sort(), "admins see every group");
+await assert.rejects(asUser(person.p3.uid, () => db.query(`insert into label_access values ($1, $2)`, [edu, person.p3.id])), "can't add yourself to a group");
+await assert.rejects(asUser(person.p3.uid, () => db.query(`insert into labels (name, alias) values ('mine', 'mine')`)), "members can't create groups");
+await assert.rejects(db.query(`insert into labels (name, alias) values ('Clash', 'pone')`), { code: "23505" }, "a member has it");
+await assert.rejects(db.query(`update members set alias = 'dev' where email = 'p1@x.org'`), { code: "23505" }, "a group has it");
+await assert.rejects(db.query(`insert into labels (name, alias) values ('Notify', 'notify')`), { code: "23514" }, "reserved");
+await db.exec(`insert into members (email, name) values ('dev@x.org', 'Dev Patel')`);
+assert.equal(await aliasOf("dev@x.org"), "dev2", "a new member's address skips a group's");
+
 test("migrations + RLS + auth hook", () => {}); // assertions above run at import; any failure fails this file
 
 // Agent tokens (0010): a member sees and revokes only their own; nobody creates them except the server.
