@@ -18,6 +18,8 @@ const session = (ctx: Ctx) => ctx.http?.authInfo?.extra?.session as AgentSession
 const json = (data: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(data, null, 1) }] });
 const fail = (message: string) => ({ isError: true, content: [{ type: "text" as const, text: message }] });
 const like = (s: string) => `%${s.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+// The same, as a value inside .or(): quoted, or a comma or parenthesis in it would end the filter early.
+const orLike = (s: string) => `"${like(s).replace(/["\\]/g, (c) => `\\${c}`)}"`;
 const id = z.uuid();
 
 // Extra recipients for send_reply / send_email, besides the contact. Same checks as the app's To / Cc / Bcc boxes.
@@ -151,7 +153,7 @@ const handler = createMcpHandler(
         const { db } = session(ctx);
         let q = db.from("contacts").select("id, email, org_name, stage, opted_out, notes, owner_id, updated_at").order("updated_at", { ascending: false }).limit(limit);
         if (stage) q = q.eq("stage", stage);
-        if (search) q = q.or(`email.ilike.${like(search)},org_name.ilike.${like(search)}`);
+        if (search) q = q.or(`email.ilike.${orLike(search)},org_name.ilike.${orLike(search)}`);
         const { data, error } = await q;
         return error ? fail(error.message) : json(data);
       },
