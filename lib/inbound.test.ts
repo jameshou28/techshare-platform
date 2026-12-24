@@ -18,12 +18,13 @@ test("only mail to the outreach address is ingested", async () => {
   await assert.rejects(ingest(reachedDb, { ...email, to: ["outreach@x.org"] }, "The TechShare Project <outreach@x.org>"), /db reached/);
 });
 
-// A fake db that answers the alias lookup and then stops, so the test sees which path ingest took.
-const aliasDb = (row: object | null) => {
+// A fake db that answers the address lookups and then stops, so the test sees which path ingest took.
+const aliasDb = (row: object | null, groups: { alias: string }[] = []) => {
   const lookups: unknown[] = [];
   const db = {
     lookups,
     from(t: string) {
+      if (t === "labels") return { select: () => ({ not: async () => ({ data: groups, error: null }) }) };
       if (t !== "members" && t !== "threads") throw new Error("db reached");
       const q = {
         select: () => q, limit: () => q,
@@ -45,4 +46,52 @@ test("mail to a member's address is kept; unknown and reserved ones are not", as
   assert.deepEqual(await ingest(unknown as never, { ...email, to: ["nobody@x.org"], received_for: [] }, "outreach@x.org"), { skipped: "not_for_outreach" });
   // notify@ never gets as far as a lookup; neither does another domain.
   assert.deepEqual(await ingest(null as never, { ...email, to: ["notify@x.org", "james@other.org"] }, "outreach@x.org"), { skipped: "not_for_outreach" });
+});
+
+test("mail to a group's address is kept, and goes to the group even when a member is on it too", async () => {
+  const db = aliasDb({ id: "m1", active: true, alias: "james" }, [{ alias: "dev" }]);
+  await assert.rejects(ingest(db as never, { ...email, to: ["james@x.org", "dev@x.org"], received_for: [] }, "outreach@x.org"), /db reached/);
+  assert.deepEqual(db.lookups, [], "no member lookup, so nobody is assigned");
+});
+
+// Answers everything ingest asks, with one open thread that has the same subject and contact.
+const fullDb = (groups: { alias: string }[], openMailbox: string | null, refMailbox?: string | null) => {
+  const inserted: { table: string; row: Record<string, unknown> }[] = [];
+  const from = (table: string) => {
+    let one: unknown = null;
+    const q: Record<string, unknown> = {};
+    for (const m of ["select", "eq", "neq", "in", "not", "limit", "update", "upsert"]) q[m] = () => q;
+    q.insert = (row: Record<string, unknown>) => { inserted.push({ table, row }); one = { id: `new-${table}` }; return q; };
+    q.maybeSingle = async () => ({ data: one, error: null });
+    q.single = async () => ({ data: one ?? { id: "c1", stage: "partner" }, error: null });
+    q.then = (ok: (v: unknown) => unknown) =>
+      ok({ data: table === "labels" ? groups : table === "threads" ? [{ id: "open1", subject: "Hi", mailbox: openMailbox }] : table === "messages" && refMailbox !== undefined ? [{ thread_id: "ref1", message_id_header: "<r@x>", threads: { mailbox: refMailbox } }] : [], error: null });
+    return q;
+  };
+  return { inserted, from };
+};
+
+test("group mail joins the group's own thread by subject, never someone else's", async () => {
+  const mail = { ...email, to: ["dev@x.org"], received_for: [], subject: "Hi" };
+  const other = fullDb([{ alias: "dev" }], null);
+  assert.equal((await ingest(other as never, mail, "outreach@x.org") as { threadId: string }).threadId, "new-threads");
+  assert.equal(other.inserted[0].row.mailbox, "dev@x.org");
+  const own = fullDb([{ alias: "dev" }], "dev@x.org");
+  assert.equal((await ingest(own as never, mail, "outreach@x.org") as { threadId: string }).threadId, "open1");
+});
+
+const landsIn = async (db: ReturnType<typeof fullDb>, over: object) =>
+  (await ingest(db as never, { ...email, received_for: [], subject: "Hi", ...over }, "outreach@x.org") as { threadId: string }).threadId;
+
+test("shared mail doesn't disappear into a group's thread with the same subject", async () => {
+  assert.equal(await landsIn(fullDb([{ alias: "dev" }], "dev@x.org"), { to: ["outreach@x.org"] }), "new-threads");
+  assert.equal(await landsIn(fullDb([{ alias: "dev" }], "james@x.org"), { to: ["outreach@x.org"] }), "open1", "a member's thread still matches");
+});
+
+test("a reply sent only to a group leaves the shared conversation it quotes", async () => {
+  const reply = { subject: "Re: other", headers: { "In-Reply-To": "<r@x>" } };
+  const db = (ref: string | null) => fullDb([{ alias: "dev" }], null, ref);
+  assert.equal(await landsIn(db(null), { ...reply, to: ["dev@x.org"] }), "new-threads");
+  assert.equal(await landsIn(db("dev@x.org"), { ...reply, to: ["dev@x.org"] }), "ref1", "the group's own conversation");
+  assert.equal(await landsIn(db(null), { ...reply, to: ["outreach@x.org"], cc: ["dev@x.org"] }), "ref1", "group only cc'd: stays put");
 });

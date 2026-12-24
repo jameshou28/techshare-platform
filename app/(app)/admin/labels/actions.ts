@@ -4,11 +4,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { COLORS } from "@/components/LabelChip";
+import { validAlias } from "@/lib/alias";
 import { DUPLICATE } from "@/lib/enums";
 import { check, supabaseServer } from "@/lib/supabase/server";
 
 // Admin-only through RLS (labels_admin_write, label_access_admin_write). A failed write throws (check).
-const done = () => { revalidatePath("/admin/labels"); revalidatePath("/inbox"); };
+const done = () => { revalidatePath("/admin/labels"); revalidatePath("/inbox"); revalidatePath("/compose"); };
 
 export async function createLabel(formData: FormData) {
   await requireAdmin();
@@ -19,6 +20,26 @@ export async function createLabel(formData: FormData) {
   const res = await db.from("labels").insert({ name, color, restricted: formData.get("restricted") === "on" });
   if (res.error?.code === DUPLICATE) redirect(`/admin/labels?taken=${encodeURIComponent(name)}`); // names are unique
   check(res);
+  done();
+}
+
+// A group: a label with an address (0015_group_addresses.sql). Its access list is its members. Created restricted and
+// opened up last, so a failed step hides more, never less. The address can't be changed later: mail to the old one
+// would have nowhere private to go.
+export async function createGroup(formData: FormData) {
+  await requireAdmin();
+  const name = String(formData.get("name") ?? "").trim();
+  const alias = String(formData.get("alias") ?? "").trim().toLowerCase();
+  const color = COLORS.find((c) => c === formData.get("color")) ?? "gray";
+  const members = formData.getAll("memberId").map(String);
+  if (!name) return;
+  if (!validAlias(alias)) redirect(`/admin/labels?bad=${encodeURIComponent(alias)}`);
+  const db = await supabaseServer();
+  const res = await db.from("labels").insert({ name, alias, color, restricted: true }).select("id").single();
+  if (res.error?.code === DUPLICATE) redirect(`/admin/labels?taken=${encodeURIComponent(name)}&a=${encodeURIComponent(alias)}`);
+  const { data: group } = check(res);
+  if (members.length) check(await db.from("label_access").insert(members.map((member_id) => ({ label_id: group!.id, member_id }))));
+  if (formData.get("restricted") !== "on") check(await db.from("labels").update({ restricted: false }).eq("id", group!.id));
   done();
 }
 

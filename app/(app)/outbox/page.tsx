@@ -3,6 +3,7 @@ import { requireMember } from "@/lib/auth";
 import { check, supabaseServer } from "@/lib/supabase/server";
 import { LocalTime } from "@/components/LocalTime";
 import { SubmitButton } from "@/components/SubmitButton";
+import { aliasAddress } from "@/lib/outbound";
 import type { ScanResult } from "@/lib/scan-rules";
 import { approve, removeDraft, sendBack } from "./actions";
 
@@ -21,7 +22,7 @@ export default function OutboxPage() {
 type Person = { name: string | null; email: string } | null;
 type Draft = {
   id: string; thread_id: string | null; to_addr: string; also_to: string[]; cc_addrs: string[]; bcc_addrs: string[]; org_name: string | null; subject: string; body: string;
-  scan: ScanResult; status: "pending" | "sending" | "rejected"; error: string | null; review_note: string | null; created_at: string; token_id: string | null;
+  scan: ScanResult; status: "pending" | "sending" | "rejected"; error: string | null; review_note: string | null; created_at: string; token_id: string | null; from_alias: string | null;
   author: Person; reviewer: Person;
 };
 
@@ -34,7 +35,7 @@ async function Outbox() {
   // RLS: admins get every draft, members only their own.
   let q = db
     .from("outbox")
-    .select("id, thread_id, to_addr, also_to, cc_addrs, bcc_addrs, org_name, subject, body, scan, status, error, review_note, created_at, token_id, author:members!outbox_author_id_fkey(name, email), reviewer:members!outbox_reviewed_by_fkey(name, email)")
+    .select("id, thread_id, to_addr, also_to, cc_addrs, bcc_addrs, org_name, subject, body, scan, status, error, review_note, created_at, token_id, from_alias, author:members!outbox_author_id_fkey(name, email), reviewer:members!outbox_reviewed_by_fkey(name, email)")
     .order("created_at");
   if (isAdmin) q = q.in("status", ["pending", "sending"]);
   const { data } = check(await q); // an empty list must mean nothing is waiting, not that the query failed
@@ -75,6 +76,7 @@ async function Outbox() {
                   {d.also_to.length > 0 && `, ${d.also_to.join(", ")}`}
                   {d.cc_addrs.length > 0 && ` · cc ${d.cc_addrs.join(", ")}`}
                   {d.bcc_addrs.length > 0 && ` · bcc ${d.bcc_addrs.join(", ")}`}
+                  {d.from_alias && ` · from ${aliasAddress(d.from_alias)}`}
                   {isAdmin && ` · written by ${who(d.author)}`}
                 </p>
                 {isAdmin && d.token_id && (

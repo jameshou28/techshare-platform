@@ -23,7 +23,7 @@ export function notifyLater(send: () => Promise<unknown>): void {
 const from = () => `TechShare Outreach <notify@${mailDomain()}>`;
 const threadUrl = (id: string) => `${process.env.APP_URL}/threads/${id}`;
 
-// New mail from outside (webhook): the thread's assignees, else the contact's owner, else every admin.
+// New mail from outside (webhook): the thread's assignees, else its group, else the contact's owner, else every admin.
 // The preview is the message's stored snippet, the same one the inbox shows.
 export async function notifyNewMessage(
   db: SupabaseClient,
@@ -34,7 +34,7 @@ export async function notifyNewMessage(
     db.from("messages").select("snippet").eq("id", msg.messageId).maybeSingle(),
   ]);
   if (!people) return [];
-  return notifyMembers(db, pickRecipients({ ...people, adminsIfNobody: true }), {
+  return notifyMembers(db, pickRecipients({ ...people, fromOutside: true }), {
     threadId: msg.threadId,
     text: updateText({ headline: `New reply from ${msg.from}`, snippet: (saved?.snippet as string | null) ?? "", url: threadUrl(msg.threadId) }),
   });
@@ -125,7 +125,7 @@ async function threadPeople(db: SupabaseClient, threadId: string) {
   const [{ data: thread }, { data: members }, { data: viewers }] = await Promise.all([
     db
       .from("threads")
-      .select("thread_assignees(members(id, email, role, active)), contacts(owner:members(id, email, role, active))")
+      .select("thread_assignees(members(id, email, role, active)), contacts(owner:members(id, email, role, active)), thread_labels(labels(alias, label_access(members(id, email, role, active))))")
       .eq("id", threadId)
       .maybeSingle(),
     db.from("members").select("id, email, role, active"),
@@ -137,10 +137,13 @@ async function threadPeople(db: SupabaseClient, threadId: string) {
   const t = thread as unknown as {
     thread_assignees: { members: NotifyMember | null }[];
     contacts: { owner: NotifyMember | null } | null;
+    thread_labels: { labels: { alias: string | null; label_access: { members: NotifyMember | null }[] } | null }[];
   };
   const owner = t.contacts?.owner;
   return {
     assignees: t.thread_assignees.map((a) => a.members).filter(visible),
+    // A label with an address is a group (0015_group_addresses.sql); its access list is the group's members.
+    group: t.thread_labels.flatMap((l) => (l.labels?.alias ? l.labels.label_access.map((a) => a.members) : [])).filter(visible),
     owner: visible(owner) ? owner : null,
     allMembers: ((members ?? []) as NotifyMember[]).filter(visible),
   };

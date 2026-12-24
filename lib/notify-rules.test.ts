@@ -13,13 +13,21 @@ test("assignees get it, and only active ones, once each", () => {
 });
 
 test("no assignees -> contact owner", () => {
-  assert.deepEqual(emails(pickRecipients({ assignees: [], owner: m("o@x"), allMembers: all, adminsIfNobody: true })), ["o@x"]);
+  assert.deepEqual(emails(pickRecipients({ assignees: [], owner: m("o@x"), allMembers: all, fromOutside: true })), ["o@x"]);
 });
 
 test("nobody responsible -> active admins only for outside mail, nobody for team updates", () => {
   const input = { assignees: [m("b@x", "member", false)], owner: m("o@x", "member", false), allMembers: all };
-  assert.deepEqual(emails(pickRecipients({ ...input, adminsIfNobody: true })), ["admin@x"]);
+  assert.deepEqual(emails(pickRecipients({ ...input, fromOutside: true })), ["admin@x"]);
   assert.deepEqual(pickRecipients(input), []);
+});
+
+test("outside mail to a group -> its members, unless someone is assigned; a teammate's email doesn't alert the group", () => {
+  const input = { assignees: [], group: [m("a@x"), m("b@x")], owner: m("o@x"), allMembers: all };
+  assert.deepEqual(emails(pickRecipients({ ...input, fromOutside: true })), ["a@x", "b@x"]);
+  assert.deepEqual(emails(pickRecipients({ ...input, assignees: [m("b@x")], fromOutside: true })), ["b@x"]);
+  assert.deepEqual(emails(pickRecipients({ ...input, group: [], fromOutside: true })), ["o@x"], "an empty group falls through");
+  assert.deepEqual(emails(pickRecipients(input)), ["o@x"]);
 });
 
 test("whoever caused the update isn't told about it", () => {

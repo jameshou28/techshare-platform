@@ -103,8 +103,8 @@ async function Members({ searchParams }: { searchParams: Promise<{ alias?: strin
       {aliasError && (
         <p role="alert" className="border-l-2 border-red-700 pl-3 text-sm text-red-800">
           {aliasError === "taken"
-            ? `${tried}@${domain} already belongs to someone else.`
-            : `“${tried}” can't be an address. Use letters, numbers, dots, dashes or underscores, and not a reserved name like info or admin.`}
+            ? `${tried}@${domain} already belongs to someone else or a group.`
+            : `“${tried}” can't be an address. Use letters, numbers, single dots, dashes or underscores, don't end with a dot, and don't use a reserved name like info or admin.`}
         </p>
       )}
 

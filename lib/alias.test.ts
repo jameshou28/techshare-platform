@@ -8,6 +8,7 @@ test("address preview from a name matches the database's rule", () => {
   assert.equal(aliasFromName("Info Desk"), "info2");
   assert.equal(aliasFromName("李"), null);
   assert.ok(validAlias("james.h") && !validAlias("notify") && !validAlias("-x") && !validAlias("A"));
+  assert.ok(!validAlias("edu..quality") && !validAlias("edu."));
 });
 
 test("MAIL_DOMAIN is reduced to a bare host", () => {

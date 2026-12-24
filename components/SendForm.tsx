@@ -11,7 +11,7 @@ export type FormState = {
   scan?: ScanResult;
   needs?: "confirm" | "admin" | "existing";
   confirmToken?: string; // ties "send anyway" to the exact text that was scanned
-  existing?: { threadId: string | null; subject: string; lastMessageAt: string }; // already emailed this person
+  existing?: { threadId: string | null; subject: string | null; lastMessageAt: string }; // already emailed this person
 };
 
 // Shared by reply and compose.
@@ -66,7 +66,7 @@ export function SendForm({
           {state.needs === "existing" && state.existing && (
             <>
               <p>
-                Last conversation: &ldquo;{state.existing.subject || "(no subject)"}&rdquo;, {new Date(state.existing.lastMessageAt).toLocaleDateString()}.{" "}
+                Last conversation: {state.existing.subject === null ? "one you can't see" : <>&ldquo;{state.existing.subject || "(no subject)"}&rdquo;</>}, {new Date(state.existing.lastMessageAt).toLocaleDateString()}.{" "}
                 {state.existing.threadId && <Link href={`/threads/${state.existing.threadId}`} className="font-semibold underline">Open it</Link>}
               </p>
               <label className="flex items-center gap-2">

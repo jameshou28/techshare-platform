@@ -4,21 +4,24 @@ import { CONFIRM_LINK_HOURS } from "./enums.ts";
 
 export type NotifyMember = { id: string; email: string; role: "admin" | "member"; active: boolean };
 
-// Who hears about a thread: its assignees; if none, the contact's owner; if none and `adminsIfNobody`
-// (new mail from outside), every admin, so a new conversation always reaches someone.
+// Who hears about a thread: its assignees; if none, the contact's owner. New mail from outside (`fromOutside`) also
+// goes to the group whose address it came to, before the contact's owner, and to every admin if there's nobody
+// else, so a new conversation always reaches someone.
 // Deactivated members, and whoever caused the update (`exclude`), are never emailed.
 export function pickRecipients<T extends NotifyMember>(input: {
   assignees: T[];
   owner: T | null;
   allMembers: T[];
-  adminsIfNobody?: boolean;
+  group?: T[];
+  fromOutside?: boolean;
   exclude?: (string | null)[];
 }): T[] {
   const active = (ms: T[]) => [...new Map(ms.filter((m) => m.active).map((m) => [m.id, m])).values()];
   const assignees = active(input.assignees);
   const owner = input.owner?.active ? [input.owner] : [];
-  const admins = input.adminsIfNobody ? active(input.allMembers.filter((m) => m.role === "admin")) : [];
-  const picked = assignees.length ? assignees : owner.length ? owner : admins;
+  const group = input.fromOutside ? active(input.group ?? []) : [];
+  const admins = input.fromOutside ? active(input.allMembers.filter((m) => m.role === "admin")) : [];
+  const picked = [assignees, group, owner, admins].find((l) => l.length) ?? [];
   return picked.filter((m) => !input.exclude?.includes(m.id));
 }
 

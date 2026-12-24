@@ -93,7 +93,7 @@ The email must be lowercase. Sign in with that address (email link), and invite 
 1. Go to [resend.com](https://resend.com) → **Domains → Add domain** → `MAIL_DOMAIN` (the `mail.` subdomain, not the root).
 2. **Sending:** add the DNS records Resend shows (DKIM `TXT`, plus SPF `TXT` and `MX` on `send.MAIL_DOMAIN`) at your DNS provider. Wait for **Verified**.
 3. **Receiving:** on the same domain, turn on **Receiving** and add the `MX` record Resend shows for `MAIL_DOMAIN`. Mail to anything `@MAIL_DOMAIN` now goes to Resend.
-   - Only `OUTREACH_FROM` becomes threads. Everything else, including replies to `notify@`, is acknowledged and dropped.
+   - Only mail to `OUTREACH_FROM`, a member's address or a group's address becomes threads. Everything else, including replies to `notify@`, is acknowledged and dropped.
 4. **Optional:** add a DMARC record for `MAIL_DOMAIN` (`_dmarc.MAIL_DOMAIN TXT "v=DMARC1; p=none;"`) to help deliverability.
 5. **API Keys → Create API key → permission "Full access"** → `RESEND_API_KEY`.
    - It has to be full access. The app reads received emails and attachments, which a "Sending access" key can't do.
@@ -266,7 +266,7 @@ Don't run `npm run build` while `npm run dev` is running: they share `.next/` an
 | `RESEND_API_KEY` | all | **full access** (reads received mail) |
 | `RESEND_WEBHOOK_SECRET` | all | from the Resend webhook |
 | `MAIL_DOMAIN` | all | `mail.<domain>`; used for Message-IDs and `notify@` |
-| `OUTREACH_FROM` | all | the shared address; only mail to it becomes threads |
+| `OUTREACH_FROM` | all | the shared address; members and groups get their own on the same domain |
 | `ORG_MAILING_ADDRESS` | all | email footer |
 | `APP_URL` | all | links in notifications, auth redirects |
 | `GEMINI_API_KEYS` | all | comma-separated free keys |

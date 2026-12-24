@@ -4,7 +4,8 @@
 // replies to notifications must not come back in as new threads.
 export const RESERVED = ["outreach", "notify", "no-reply", "noreply", "postmaster", "abuse", "admin", "info", "support", "hello"];
 
-export const validAlias = (a: string) => /^[a-z0-9][a-z0-9._-]{0,30}$/.test(a) && !RESERVED.includes(a);
+// No dot at the end or two in a row: not valid in an email address (0016_group_address_fixes.sql has the same rule).
+export const validAlias = (a: string) => /^[a-z0-9][a-z0-9._-]{0,30}$/.test(a) && !/\.\.|\.$/.test(a) && !RESERVED.includes(a);
 
 // The address a name gets, as suggest_alias() in 0013 makes it before numbering a clash (which only the DB knows).
 export function aliasFromName(name: string): string | null {
