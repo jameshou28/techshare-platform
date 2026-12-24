@@ -44,13 +44,13 @@ async function Labels({ searchParams }: { searchParams: Search }) {
       {taken !== undefined && (
         <p role="alert" className="border border-red-800 bg-red-50 p-3 text-sm text-red-900">
           {a
-            ? <>The name &ldquo;{taken}&rdquo; or the address {aliasAddress(a)} is already used by a member, group or label. Pick another.</>
+            ? <>The name &ldquo;{taken}&rdquo; or the address {aliasAddress(a)} is already used by a member, group, label or old conversation. Pick another.</>
             : <>There&apos;s already a group or label called &ldquo;{taken}&rdquo;. Pick another name.</>}
         </p>
       )}
       {bad !== undefined && (
         <p role="alert" className="border border-red-800 bg-red-50 p-3 text-sm text-red-900">
-          &ldquo;{bad}&rdquo; can&apos;t be an address. Use letters, numbers, dots, dashes or underscores, and not a reserved name like info or admin.
+          &ldquo;{bad}&rdquo; can&apos;t be an address. Use letters, numbers, single dots, dashes or underscores, don&apos;t end with a dot, and don&apos;t use a reserved name like info or admin.
         </p>
       )}
 
@@ -170,7 +170,7 @@ function LabelCard({ label: l, members }: { label: Row; members: Member[] }) {
           <p>
             This takes &ldquo;{l.name}&rdquo; off every thread and can&apos;t be undone.
             {l.restricted && " Threads it hides become visible to every member."}
-            {l.alias && ` Mail to ${aliasAddress(l.alias)} then goes to the shared inbox if the address has old conversations, and is dropped if it has none.`}
+            {l.alias && ` Mail to ${aliasAddress(l.alias)} then goes to the shared inbox if the address has old conversations, and is dropped if it has none. A new group can't reuse an address that has old conversations.`}
           </p>
           <button className="btn btn-secondary self-start text-red-700">Delete {l.name}</button>
         </form>

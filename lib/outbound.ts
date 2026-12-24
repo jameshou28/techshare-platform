@@ -178,9 +178,10 @@ export async function approveQueued(db: SupabaseClient, admin: Member, outboxId:
     if (!canSee) return release("The author can no longer see this thread. Send it back instead.");
   }
 
-  // Checked again now: the group may be gone, or the author no longer in it.
+  // Checked again now: the group may be gone, or the author no longer in it. from_alias is only saved for an address
+  // that wasn't the author's own, so if it is now, the group was deleted and this would go out as their personal mail.
   const as = await sendAs(author, { kind: q.thread_id ? "reply" : "new" }, q.from_alias ?? undefined);
-  if ("error" in as) return release(`${q.from_alias}@${mailDomain()}: the author can't send from this address any more. Send it back instead.`);
+  if ("error" in as || (q.from_alias && q.from_alias === author.alias)) return release(`${q.from_alias}@${mailDomain()}: the author can't send from this address any more. Send it back instead.`);
 
   // Checked again now: the contact (or anyone copied) may have opted out since it was written.
   const extra: Recipients = { to: q.also_to, cc: q.cc_addrs, bcc: q.bcc_addrs };

@@ -214,6 +214,14 @@ await assert.rejects(asUser(person.p3.uid, () => db.query(`insert into labels (n
 await assert.rejects(db.query(`insert into labels (name, alias) values ('Clash', 'pone')`), { code: "23505" }, "a member has it");
 await assert.rejects(db.query(`update members set alias = 'dev' where email = 'p1@x.org'`), { code: "23505" }, "a group has it");
 await assert.rejects(db.query(`insert into labels (name, alias) values ('Notify', 'notify')`), { code: "23514" }, "reserved");
+// 0016: address format, addresses with history, and restricting a group again.
+for (const a of ["a..b", "ab."]) await assert.rejects(db.query(`insert into labels (name, alias) values ($1, $1)`, [a]), { code: "23514" }, a);
+await assert.rejects(db.query(`insert into labels (name, alias) values ('Old', 'nogroup')`), { code: "23505" }, "old conversations use it");
+await asUser(adminUid, () => db.query(`update labels set restricted = false where id = $1`, [edu]));
+await asUser(person.p3.uid, () => db.query(`delete from thread_labels where thread_id = $1`, [eduThread]));
+assert.equal((await one(`select count(*)::int n from thread_labels where thread_id = $1`, [eduThread])).n, 0, "anyone can unlabel while it's open");
+await asUser(adminUid, () => db.query(`update labels set restricted = true where id = $1`, [edu]));
+assert.deepEqual(await groupThreadsSeenBy(person.p3.uid), [devThread, pvtThread].sort(), "restricting hides it again");
 await db.exec(`insert into members (email, name) values ('dev@x.org', 'Dev Patel')`);
 assert.equal(await aliasOf("dev@x.org"), "dev2", "a new member's address skips a group's");
 

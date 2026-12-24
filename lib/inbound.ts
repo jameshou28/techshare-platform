@@ -40,10 +40,12 @@ export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachA
   // A group (a label with an address, 0015_group_addresses.sql) wins over a member copied on the same email, and
   // the first group over later ones: a thread has one address.
   let group: string | null = null;
-  if (locals.length) {
-    const { data: groups, error: gErr } = await db.from("labels").select("alias").in("alias", locals);
+  let groupMailboxes: string[] = [];
+  if (locals.length || recipients.includes(outreach)) {
+    const { data: groups, error: gErr } = await db.from("labels").select("alias").not("alias", "is", null);
     if (gErr) throw gErr;
     group = locals.find((l) => groups.some((g) => g.alias === l)) ?? null;
+    groupMailboxes = groups.map((g) => `${g.alias}@${domain}`);
   }
   if (locals.length && !group) {
     const { data, error } = await db.from("members").select("id, active, alias").in("alias", locals).limit(1).maybeSingle();
@@ -79,18 +81,28 @@ export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachA
   const refs = referencedIds(email.headers);
   const [{ data: refRows, error: rErr }, { data: open, error: oErr }] = await Promise.all([
     refs.length
-      ? db.from("messages").select("thread_id, message_id_header").in("message_id_header", refs)
-      : Promise.resolve({ data: [] as { thread_id: string; message_id_header: string }[], error: null }),
+      ? db.from("messages").select("thread_id, message_id_header, threads(mailbox)").in("message_id_header", refs)
+      : Promise.resolve({ data: [] as { thread_id: string; message_id_header: string; threads: unknown }[], error: null }),
     db.from("threads").select("id, subject, mailbox").eq("contact_id", contact.id).neq("status", "done"),
   ]);
   if (rErr || oErr) throw rErr ?? oErr; // guessing wrong here would split the conversation
 
+  // Group mail stays where only the group sees it, and other mail stays out of there. The exception is a reply that
+  // was also sent to the address of the conversation it answers (a group cc'd on it): that conversation keeps it.
+  const replyFits = (threadMailbox: string | null) =>
+    !group || threadMailbox === mailbox || recipients.includes(threadMailbox ?? outreach);
+  const subjectFits = (threadMailbox: string | null) =>
+    group ? threadMailbox === mailbox : !threadMailbox || !groupMailboxes.includes(threadMailbox);
+
   let threadId = chooseThread(
     { refs, subject: email.subject },
     {
-      threadByMessageId: new Map((refRows ?? []).map((r) => [r.message_id_header, r.thread_id])),
-      // A group's mail only joins the group's own threads by subject, so it can't end up where others see it.
-      openThreadsForContact: (open ?? []).filter((t) => !group || t.mailbox === mailbox),
+      threadByMessageId: new Map(
+        (refRows ?? [])
+          .filter((r) => replyFits((r.threads as unknown as { mailbox: string | null }).mailbox))
+          .map((r) => [r.message_id_header, r.thread_id]),
+      ),
+      openThreadsForContact: (open ?? []).filter((t) => subjectFits(t.mailbox)),
     },
   );
   const newThread = !threadId;
