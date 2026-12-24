@@ -33,6 +33,7 @@ async function ContactTable({ searchParams }: { searchParams: Search }) {
   let q = db
     .from("contacts")
     .select("id, email, org_name, stage, opted_out, updated_at, owner:members(name, email), threads(count)")
+    .is("threads.deleted_at", null) // the count leaves out Trash
     .order("updated_at", { ascending: false })
     .limit(500);
   if (stage !== "all") q = q.eq("stage", stage);
