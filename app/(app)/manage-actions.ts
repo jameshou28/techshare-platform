@@ -80,13 +80,33 @@ export async function toggleThreadLabel(formData: FormData) {
   revalidatePath(`/threads/${thread_id}`);
 }
 
-// Admins only (threads_delete policy, and requireAdmin for a clean redirect). Messages, assignees, labels,
-// waiting drafts and notification history go with the thread (on delete cascade); the contact and its
-// opt-out stay.
-export async function deleteThread(formData: FormData) {
+// Trash (0017_trash.sql): admins only, by RLS, with requireAdmin for a clean redirect. The inbox sends every ticked
+// thread; a conversation's own page sends one, plus "leave" when the page shouldn't stay open.
+async function forThreads(formData: FormData, run: (db: Awaited<ReturnType<typeof supabaseServer>>, ids: string[]) => PromiseLike<{ error: { message: string } | null }>) {
   await requireAdmin();
   const db = await supabaseServer();
-  check(await db.from("threads").delete().eq("id", String(formData.get("threadId"))));
+  const ids = formData.getAll("threadId").map(String);
+  // In chunks: the ids go in the query's URL.
+  for (let i = 0; i < ids.length; i += 100) {
+    const { error } = await run(db, ids.slice(i, i + 100));
+    check({ error });
+  }
   revalidatePath("/inbox");
-  redirect("/inbox");
+  revalidatePath("/threads/[id]", "page");
+}
+
+export async function trashThreads(formData: FormData) {
+  await forThreads(formData, (db, ids) => db.from("threads").update({ deleted_at: new Date().toISOString() }).in("id", ids).is("deleted_at", null));
+  if (formData.has("leave")) redirect("/inbox");
+}
+
+export async function restoreThreads(formData: FormData) {
+  await forThreads(formData, (db, ids) => db.from("threads").update({ deleted_at: null }).in("id", ids));
+}
+
+// Only what's still in Trash, so a stale page can't erase a conversation that came back. Messages, assignees, labels,
+// waiting drafts and notification history go with the thread (on delete cascade); the contact and its opt-out stay.
+export async function deleteThreadsForever(formData: FormData) {
+  await forThreads(formData, (db, ids) => db.from("threads").delete().in("id", ids).not("deleted_at", "is", null));
+  if (formData.has("leave")) redirect("/inbox?view=trash");
 }

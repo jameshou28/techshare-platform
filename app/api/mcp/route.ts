@@ -88,6 +88,7 @@ const handler = createMcpHandler(
         let q = db
           .from("threads")
           .select("id, subject, status, last_message_at, contacts(id, email, org_name, stage), thread_assignees(member_id), thread_labels(labels(name)), messages(count)")
+          .is("deleted_at", null)
           .order("last_message_at", { ascending: false })
           .limit(200);
         if (status !== "any") q = q.eq("status", status);

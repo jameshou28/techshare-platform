@@ -173,10 +173,6 @@ export async function approveQueued(db: SupabaseClient, admin: Member, outboxId:
 
   const author = q.author as unknown as Member & { active: boolean };
   if (!author.active) return release("The author's access was removed. Send it back instead.");
-  if (q.thread_id) {
-    const { data: canSee } = await db.rpc("member_can_see", { t: q.thread_id, m: q.author_id });
-    if (!canSee) return release("The author can no longer see this thread. Send it back instead.");
-  }
 
   // Checked again now: the group may be gone, or the author no longer in it. from_alias is only saved for an address
   // that wasn't the author's own, so if it is now, the group was deleted and this would go out as their personal mail.
@@ -191,6 +187,10 @@ export async function approveQueued(db: SupabaseClient, admin: Member, outboxId:
       ? { kind: "reply", threadId: q.thread_id, body: q.body, extra }
       : { kind: "new", to: q.to_addr, orgName: q.org_name, subject: q.subject, body: q.body, extra },
   );
+  if (p.ok && q.thread_id) { // after prepare: a thread in Trash is hidden from its author too, and says so
+    const { data: canSee } = await db.rpc("member_can_see", { t: q.thread_id, m: q.author_id });
+    if (!canSee) return release("The author can no longer see this thread. Send it back instead.");
+  }
   if (p.ok && p.draft.contact.email !== q.to_addr) {
     return release(`This thread's contact is now ${p.draft.contact.email}, not ${q.to_addr} as written. Send it back instead.`);
   }
@@ -227,10 +227,11 @@ async function prepare(db: SupabaseClient, input: SendInput): Promise<{ ok: true
   if (input.kind === "reply") {
     const { data: thread } = await db
       .from("threads")
-      .select("id, subject, mailbox, contacts(id, email, stage, opted_out, org_name)")
+      .select("id, subject, mailbox, deleted_at, contacts(id, email, stage, opted_out, org_name)")
       .eq("id", input.threadId)
       .maybeSingle();
     if (!thread?.contacts) return { ok: false, error: "Thread not found." };
+    if (thread.deleted_at) return { ok: false, error: "This conversation is in Trash. Restore it first." };
     contact = thread.contacts as unknown as Draft["contact"];
     threadId = thread.id;
     mailbox = thread.mailbox;

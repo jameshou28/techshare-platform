@@ -31,7 +31,7 @@ async function Contact({ params }: { params: Params }) {
 
   const [{ data: c }, { data: threads }, { data: members }] = await Promise.all([
     db.from("contacts").select("id, email, org_name, stage, owner_id, notes, opted_out").eq("id", id).maybeSingle(),
-    db.from("threads").select("id, subject, status, last_message_at").eq("contact_id", id).order("last_message_at", { ascending: false }),
+    db.from("threads").select("id, subject, status, last_message_at").eq("contact_id", id).is("deleted_at", null).order("last_message_at", { ascending: false }),
     db.from("members").select("id, name, email").eq("active", true).order("name"),
   ]);
   if (!c) notFound();

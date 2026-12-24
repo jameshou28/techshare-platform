@@ -8,7 +8,7 @@ import { StatusChip } from "@/components/LabelChip";
 import { SendForm } from "@/components/SendForm";
 import { SubmitButton } from "@/components/SubmitButton";
 import { replyAction } from "../../send-actions";
-import { deleteThread } from "../../manage-actions";
+import { deleteThreadsForever, restoreThreads, trashThreads } from "../../manage-actions";
 import { ThreadControls } from "./ThreadControls";
 import { CopyFields } from "@/components/CopyFields";
 import { replyAllCc } from "@/lib/compose";
@@ -41,7 +41,7 @@ async function Thread({ params }: { params: Params }) {
   const [{ data: thread }, { data: messages }, { data: drafts }, { data: members }, { data: labels }, { data: viewers }] = await Promise.all([
     supabase
       .from("threads")
-      .select("id, subject, status, contacts(id, email, org_name, stage, opted_out, owner_id), thread_assignees(member_id), thread_labels(label_id)")
+      .select("id, subject, status, deleted_at, contacts(id, email, org_name, stage, opted_out, owner_id), thread_assignees(member_id), thread_labels(label_id)")
       .eq("id", id)
       .maybeSingle(),
     supabase
@@ -79,6 +79,25 @@ async function Thread({ params }: { params: Params }) {
             <StatusChip status={thread.status} />{" "}
             {contact?.org_name ? `${contact.org_name} · ` : ""}{contact?.email} · <span className="capitalize">{contact?.stage}</span>
           </p>
+          {/* Only admins get this far on a trashed thread (0017_trash.sql). */}
+          {thread.deleted_at && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border border-ink/30 bg-paper p-3 text-sm">
+              <span>In Trash since <LocalTime iso={thread.deleted_at} />. Only admins can see it.</span>
+              <form action={restoreThreads}>
+                <input type="hidden" name="threadId" value={thread.id} />
+                <SubmitButton pendingText="Restoring…" className="btn btn-secondary py-1">Restore</SubmitButton>
+              </form>
+              <details>
+                <summary className="cursor-pointer font-semibold text-red-800">Delete forever…</summary>
+                <form action={deleteThreadsForever} className="mt-2 flex flex-wrap items-center gap-3">
+                  <input type="hidden" name="threadId" value={thread.id} />
+                  <input type="hidden" name="leave" />
+                  <span className="text-muted">Erases every message in this conversation for everyone. The contact stays. This can&apos;t be undone.</span>
+                  <SubmitButton pendingText="Deleting…" className="btn border-red-800 bg-red-800 py-1 text-white">Delete forever</SubmitButton>
+                </form>
+              </details>
+            </div>
+          )}
           {contact?.opted_out && (
             <p role="alert" className="border border-amber-700 bg-amber-50 p-3 text-sm text-amber-900">
               This contact opted out. Don&apos;t send them outreach.
@@ -149,7 +168,7 @@ async function Thread({ params }: { params: Params }) {
           </ol>
         )}
 
-        {!contact?.opted_out && (
+        {!contact?.opted_out && !thread.deleted_at && (
           <section className="card p-5">
             <h2 className="mb-3 font-display text-lg font-bold">Reply to {contact?.email}</h2>
             {needsApproval && <p className="mb-3 text-sm text-muted">An admin checks your emails before they&apos;re sent.</p>}
@@ -165,18 +184,16 @@ async function Thread({ params }: { params: Params }) {
           </section>
         )}
 
-        {me.role === "admin" && (
-          <details className="text-sm">
-            <summary className="cursor-pointer text-red-800">Delete conversation…</summary>
-            <form action={deleteThread} className="mt-2 flex flex-wrap items-center gap-3">
-              <input type="hidden" name="threadId" value={thread.id} />
-              <span className="text-muted">Deletes every message in this thread for everyone. The contact stays. This can&apos;t be undone.</span>
-              <SubmitButton pendingText="Deleting…" className="btn border-red-800 bg-red-800 py-1 text-white">Delete for good</SubmitButton>
-            </form>
-          </details>
+        {me.role === "admin" && !thread.deleted_at && (
+          <form action={trashThreads} className="text-sm">
+            <input type="hidden" name="threadId" value={thread.id} />
+            <input type="hidden" name="leave" />
+            <SubmitButton pendingText="Moving…" className="font-semibold text-red-800 hover:underline">Move to Trash</SubmitButton>
+          </form>
         )}
       </div>
-      {contact && (
+      {/* Not in Trash: members can't be listed as assignees there, so saving would drop them. */}
+      {contact && !thread.deleted_at && (
         <ThreadControls
           threadId={thread.id}
           status={thread.status}
