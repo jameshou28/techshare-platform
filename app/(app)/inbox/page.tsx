@@ -42,11 +42,12 @@ async function ThreadList({ searchParams }: { searchParams: Search }) {
   let q = supabase
     .from("threads")
     .select("id, subject, status, last_message_at, contacts(email, org_name), thread_assignees(members(id, name, email)), thread_labels(labels(id, name, color, restricted)), messages(count), last:messages(snippet)")
-    .order("last_message_at", { ascending: false })
     .order("created_at", { referencedTable: "last", ascending: false })
     .limit(1, { referencedTable: "last" })
     .limit(200);
-  q = trash ? q.not("deleted_at", "is", null) : q.is("deleted_at", null);
+  // Trash: last trashed first, so what you just moved is always in the 200 shown, however old its mail is.
+  q = trash ? q.not("deleted_at", "is", null).order("deleted_at", { ascending: false }) : q.is("deleted_at", null);
+  q = q.order("last_message_at", { ascending: false });
   if (status !== "any" && !trash) q = q.eq("status", status); // Trash shows every status
   // One round trip for both: the label filter is applied in JS below, so threads don't wait for labels.
   const [{ data: labels }, { data }] = await Promise.all([
