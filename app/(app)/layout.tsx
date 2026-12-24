@@ -49,7 +49,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {joining > 0 && <span className="ml-1.5 rounded-full bg-ink px-1.5 py-0.5 text-[0.7rem] tracking-normal text-paper">{joining}</span>}
         </NavLink>
       )}
-            {isAdmin && <NavLink href="/admin/labels">Labels</NavLink>}
+            {isAdmin && <NavLink href="/admin/labels">Groups &amp; labels</NavLink>}
           </nav>
           <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             <Link href="/settings" aria-label={`${me.name || me.email}, settings`} title="Settings" className="hover:underline">

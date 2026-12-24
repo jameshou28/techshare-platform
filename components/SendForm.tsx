@@ -66,7 +66,7 @@ export function SendForm({
           {state.needs === "existing" && state.existing && (
             <>
               <p>
-                Last conversation: &ldquo;{state.existing.subject || "(no subject)"}&rdquo;, {new Date(state.existing.lastMessageAt).toLocaleDateString()}.{" "}
+                Last conversation: {state.existing.subject === null ? "one you can't see" : <>&ldquo;{state.existing.subject || "(no subject)"}&rdquo;</>}, {new Date(state.existing.lastMessageAt).toLocaleDateString()}.{" "}
                 {state.existing.threadId && <Link href={`/threads/${state.existing.threadId}`} className="font-semibold underline">Open it</Link>}
               </p>
               <label className="flex items-center gap-2">
