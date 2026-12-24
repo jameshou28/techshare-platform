@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { COLORS } from "@/components/LabelChip";
 import { validAlias } from "@/lib/alias";
@@ -9,7 +9,11 @@ import { DUPLICATE } from "@/lib/enums";
 import { check, supabaseServer } from "@/lib/supabase/server";
 
 // Admin-only through RLS (labels_admin_write, label_access_admin_write). A failed write throws (check).
-const done = () => { revalidatePath("/admin/labels"); revalidatePath("/inbox"); revalidatePath("/compose"); };
+// Ends on the plain page: an error from an earlier try is in the URL, and would stay on screen after a save that worked.
+const done = () => {
+  for (const p of ["/admin/labels", "/inbox", "/compose"]) revalidatePath(p);
+  redirect("/admin/labels", RedirectType.replace);
+};
 
 export async function createLabel(formData: FormData) {
   await requireAdmin();
@@ -53,8 +57,8 @@ export async function saveLabelAccess(formData: FormData) {
   check(await db.from("labels").update({ restricted: formData.get("restricted") === "on" }).eq("id", id));
   check(await db.from("label_access").delete().eq("label_id", id));
   if (want.length) check(await db.from("label_access").insert(want.map((member_id) => ({ label_id: id, member_id }))));
-  done();
   revalidatePath("/threads/[id]", "page");
+  done();
 }
 
 export async function deleteLabel(formData: FormData) {

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { isEmail } from "@/lib/compose";
 import { check, supabaseServer } from "@/lib/supabase/server";
@@ -11,6 +11,9 @@ import { validAlias } from "@/lib/alias";
 import { aliasAddress } from "@/lib/outbound";
 
 // All writes go through the signed-in client, so RLS (is_admin) is the real gate. A failed write throws (check).
+
+// Back to the plain page: an error from an earlier try is in the URL, and would stay on screen after a save that worked.
+const done = () => { revalidatePath("/admin/members"); redirect("/admin/members", RedirectType.replace); };
 
 export async function inviteMember(formData: FormData) {
   await requireAdmin();
@@ -29,7 +32,7 @@ export async function inviteMember(formData: FormData) {
   } else {
     check(await supabase.from("members").insert({ email, role, needs_approval, ...(name ? { name } : {}) }));
   }
-  revalidatePath("/admin/members");
+  done();
 }
 
 export async function setActive(formData: FormData) {
@@ -38,7 +41,7 @@ export async function setActive(formData: FormData) {
   if (id === me.id) return; // can't lock yourself out
   const supabase = await supabaseServer();
   check(await supabase.from("members").update({ active: formData.get("active") === "true" }).eq("id", id));
-  revalidatePath("/admin/members");
+  done();
 }
 
 export async function setRole(formData: FormData) {
@@ -48,7 +51,7 @@ export async function setRole(formData: FormData) {
   const role = formData.get("role") === "admin" ? "admin" : "member";
   const supabase = await supabaseServer();
   check(await supabase.from("members").update({ role }).eq("id", id));
-  revalidatePath("/admin/members");
+  done();
 }
 
 // A member's own address (alias@<mail domain>). Empty = the shared outreach address. Filled in from the first
@@ -61,7 +64,7 @@ export async function setAlias(formData: FormData) {
   const { error } = await supabase.from("members").update({ alias }).eq("id", String(formData.get("id")));
   if (error?.code === DUPLICATE) redirect(`/admin/members?alias=taken&a=${encodeURIComponent(alias!)}`);
   check({ data: null, error });
-  revalidatePath("/admin/members");
+  done();
 }
 
 // Whether an admin has to OK this member's emails before they go out (lib/outbound.ts).
@@ -69,7 +72,7 @@ export async function setNeedsApproval(formData: FormData) {
   await requireAdmin();
   const supabase = await supabaseServer();
   check(await supabase.from("members").update({ needs_approval: formData.get("on") === "true" }).eq("id", String(formData.get("id"))));
-  revalidatePath("/admin/members");
+  done();
 }
 
 // Join requests from /login/request. Approving adds (or reactivates) them as a member, then emails them a link to
@@ -81,7 +84,7 @@ export async function decideRequest(formData: FormData) {
   const status = decision === "approve" ? "approved" : decision === "block" ? "blocked" : "rejected";
   const supabase = await supabaseServer();
   const { data: req } = check(await supabase.from("access_requests").select("email, name, status").eq("id", id).maybeSingle());
-  if (!req || req.status !== "pending") return revalidatePath("/admin/members"); // someone else already decided
+  if (!req || req.status !== "pending") return done(); // someone else already decided
 
   if (status === "approved") {
     // The address the admin confirmed on the request card (prefilled from the name; the field is required).
@@ -98,7 +101,7 @@ export async function decideRequest(formData: FormData) {
     notifyLater(() => sendWelcome(req.email, req.name, address ? aliasAddress(address) : null));
   }
   check(await supabase.from("access_requests").update({ status, reviewed_by: me.id, reviewed_at: new Date().toISOString() }).eq("id", id).eq("status", "pending"));
-  revalidatePath("/admin/members");
+  done();
 }
 
 // Lets a blocked address ask again (its request is kept as rejected).
@@ -106,5 +109,5 @@ export async function unblock(formData: FormData) {
   await requireAdmin();
   const supabase = await supabaseServer();
   check(await supabase.from("access_requests").update({ status: "rejected" }).eq("id", String(formData.get("id"))).eq("status", "blocked"));
-  revalidatePath("/admin/members");
+  done();
 }

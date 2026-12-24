@@ -104,3 +104,10 @@ test("a reply brings its conversation back from Trash; mail that only shares the
   assert.equal(db.updated.find((u) => u.table === "threads")?.row.deleted_at, null);
   assert.equal(await landsIn(fullDb([], null, undefined, true), { to: ["outreach@x.org"] }), "new-threads");
 });
+
+test("mail from our own domain is dropped, so a notification can't come back in and notify again", async () => {
+  for (const from of ["TechShare Outreach <notify@x.org>", "James <James@X.org>"]) {
+    assert.deepEqual(await ingest(null as never, { ...email, from, to: ["james@x.org"] }, "outreach@x.org"), { skipped: "from_us" });
+  }
+  await assert.rejects(ingest(reachedDb, { ...email, from: "ana@sub.x.org.evil.com", to: ["outreach@x.org"] }, "outreach@x.org"), /db reached/);
+});
