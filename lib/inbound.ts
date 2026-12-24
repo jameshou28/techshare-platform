@@ -19,7 +19,7 @@ export type ReceivedEmail = {
 };
 
 export type IngestResult =
-  | { skipped: "not_for_outreach" | "duplicate" }
+  | { skipped: "not_for_outreach" | "from_us" | "duplicate" }
   | { threadId: string; messageId: string; newThread: boolean; autoReply: boolean };
 
 const angle = (id: string) => (id.startsWith("<") ? id : `<${id}>`);
@@ -34,6 +34,10 @@ export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachA
   const recipients = [...email.to, ...(email.cc ?? []), ...email.received_for].map(bare);
   const outreach = bare(outreachAddr); // OUTREACH_FROM may carry a display name
   const domain = outreach.split("@")[1];
+  const from = bare(email.from);
+  // Mail from our own domain is the app's (a notification, or an email to ourselves), never a contact's. Kept, a
+  // notification to a TechShare address would make a thread, which notifies that address again, and so on.
+  if (from.endsWith(`@${domain}`)) return { skipped: "from_us" };
   const locals = [...new Set(recipients.filter((r) => r.endsWith(`@${domain}`)).map((r) => r.split("@")[0]))]
     .filter((l) => !RESERVED.includes(l));
   let owner: { id: string; active: boolean; alias: string } | null = null;
@@ -65,7 +69,6 @@ export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachA
   const { data: seen } = await db.from("messages").select("id").eq("resend_email_id", email.id).maybeSingle();
   if (seen) return { skipped: "duplicate" };
 
-  const from = bare(email.from);
   const { error: upErr } = await db.from("contacts").upsert({ email: from }, { onConflict: "email", ignoreDuplicates: true });
   if (upErr) throw upErr;
   const { data: contact, error: cErr } = await db.from("contacts").select("id, stage").eq("email", from).single();

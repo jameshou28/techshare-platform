@@ -14,6 +14,7 @@ export const instant = false;
 type Search = Promise<{ sent?: string; confirmed?: string; saved?: string; named?: string; error?: string }>;
 
 const ERRORS: Record<string, string> = {
+  ours: "That's a TechShare address, which only comes back to this inbox. Use a personal one.",
   email: "Enter one plain email address, like you@gmail.com.",
   link: "That confirmation link has expired or was already used. Send a new one.",
   send: "Couldn't send the confirmation email. Try again.",

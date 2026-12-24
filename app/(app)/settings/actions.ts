@@ -3,6 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { redirect } from "next/navigation";
 import { requireMember } from "@/lib/auth";
+import { mailDomain } from "@/lib/alias";
 import { isEmail } from "@/lib/compose";
 import { sendConfirmation } from "@/lib/notify";
 import { tokenHash } from "@/lib/notify-rules";
@@ -19,6 +20,7 @@ export async function startNotifyEmail(formData: FormData) {
   const me = await requireMember();
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   if (!isEmail(email)) redirect("/settings?error=email");
+  if (email.endsWith(`@${mailDomain()}`)) redirect("/settings?error=ours"); // it only goes to this app's inbox
   if (email === me.email) return resetNotifyEmail(); // nothing to confirm
 
   // ponytail: no resend throttle; a member could re-send the link to one address repeatedly. Add one if that's ever abused.
