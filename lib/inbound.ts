@@ -83,7 +83,7 @@ export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachA
     refs.length
       ? db.from("messages").select("thread_id, message_id_header, threads(mailbox)").in("message_id_header", refs)
       : Promise.resolve({ data: [] as { thread_id: string; message_id_header: string; threads: unknown }[], error: null }),
-    db.from("threads").select("id, subject, mailbox").eq("contact_id", contact.id).neq("status", "done"),
+    db.from("threads").select("id, subject, mailbox, deleted_at").eq("contact_id", contact.id).neq("status", "done"),
   ]);
   if (rErr || oErr) throw rErr ?? oErr; // guessing wrong here would split the conversation
 
@@ -102,7 +102,7 @@ export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachA
           .filter((r) => replyFits((r.threads as unknown as { mailbox: string | null }).mailbox))
           .map((r) => [r.message_id_header, r.thread_id]),
       ),
-      openThreadsForContact: (open ?? []).filter((t) => subjectFits(t.mailbox)),
+      openThreadsForContact: (open ?? []).filter((t) => !t.deleted_at && subjectFits(t.mailbox)),
     },
   );
   const newThread = !threadId;
@@ -119,7 +119,8 @@ export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachA
       if (aErr) throw aErr;
     }
   } else {
-    const { error } = await db.from("threads").update({ status: "open", last_message_at: now }).eq("id", threadId);
+    // A reply brings its conversation back from Trash.
+    const { error } = await db.from("threads").update({ status: "open", last_message_at: now, deleted_at: null }).eq("id", threadId);
     if (error) throw error;
   }
 

@@ -55,20 +55,22 @@ test("mail to a group's address is kept, and goes to the group even when a membe
 });
 
 // Answers everything ingest asks, with one open thread that has the same subject and contact.
-const fullDb = (groups: { alias: string }[], openMailbox: string | null, refMailbox?: string | null) => {
+const fullDb = (groups: { alias: string }[], openMailbox: string | null, refMailbox?: string | null, trashed = false) => {
   const inserted: { table: string; row: Record<string, unknown> }[] = [];
+  const updated: { table: string; row: Record<string, unknown> }[] = [];
   const from = (table: string) => {
     let one: unknown = null;
     const q: Record<string, unknown> = {};
-    for (const m of ["select", "eq", "neq", "in", "not", "limit", "update", "upsert"]) q[m] = () => q;
+    for (const m of ["select", "eq", "neq", "in", "not", "limit", "upsert"]) q[m] = () => q;
+    q.update = (row: Record<string, unknown>) => { updated.push({ table, row }); return q; };
     q.insert = (row: Record<string, unknown>) => { inserted.push({ table, row }); one = { id: `new-${table}` }; return q; };
     q.maybeSingle = async () => ({ data: one, error: null });
     q.single = async () => ({ data: one ?? { id: "c1", stage: "partner" }, error: null });
     q.then = (ok: (v: unknown) => unknown) =>
-      ok({ data: table === "labels" ? groups : table === "threads" ? [{ id: "open1", subject: "Hi", mailbox: openMailbox }] : table === "messages" && refMailbox !== undefined ? [{ thread_id: "ref1", message_id_header: "<r@x>", threads: { mailbox: refMailbox } }] : [], error: null });
+      ok({ data: table === "labels" ? groups : table === "threads" ? [{ id: "open1", subject: "Hi", mailbox: openMailbox, deleted_at: trashed ? "2026-01-01" : null }] : table === "messages" && refMailbox !== undefined ? [{ thread_id: "ref1", message_id_header: "<r@x>", threads: { mailbox: refMailbox } }] : [], error: null });
     return q;
   };
-  return { inserted, from };
+  return { inserted, updated, from };
 };
 
 test("group mail joins the group's own thread by subject, never someone else's", async () => {
@@ -94,4 +96,11 @@ test("a reply sent only to a group leaves the shared conversation it quotes", as
   assert.equal(await landsIn(db(null), { ...reply, to: ["dev@x.org"] }), "new-threads");
   assert.equal(await landsIn(db("dev@x.org"), { ...reply, to: ["dev@x.org"] }), "ref1", "the group's own conversation");
   assert.equal(await landsIn(db(null), { ...reply, to: ["outreach@x.org"], cc: ["dev@x.org"] }), "ref1", "group only cc'd: stays put");
+});
+
+test("a reply brings its conversation back from Trash; mail that only shares the subject doesn't", async () => {
+  const db = fullDb([], null, null, true);
+  assert.equal(await landsIn(db, { to: ["outreach@x.org"], headers: { "In-Reply-To": "<r@x>" } }), "ref1");
+  assert.equal(db.updated.find((u) => u.table === "threads")?.row.deleted_at, null);
+  assert.equal(await landsIn(fullDb([], null, undefined, true), { to: ["outreach@x.org"] }), "new-threads");
 });

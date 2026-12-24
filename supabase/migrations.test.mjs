@@ -225,6 +225,22 @@ assert.deepEqual(await groupThreadsSeenBy(person.p3.uid), [devThread, pvtThread]
 await db.exec(`insert into members (email, name) values ('dev@x.org', 'Dev Patel')`);
 assert.equal(await aliasOf("dev@x.org"), "dev2", "a new member's address skips a group's");
 
+// Trash (0017): admins only, and a trashed thread takes its messages with it.
+const trashable = await thread();
+await db.query(`insert into messages (thread_id, direction, from_addr) values ($1, 'in', 'a@b.c')`, [trashable]);
+const seen = async (uid) => (await asUser(uid, () => one(`select (select count(*) from threads where id = $1)::int t, (select count(*) from messages where thread_id = $1)::int m`, [trashable])));
+const setTrash = (uid, v) => asUser(uid, () => db.query(`update threads set deleted_at = $2 where id = $1`, [trashable, v]));
+assert.deepEqual(await seen(volUid), { t: 1, m: 1 });
+await assert.rejects(setTrash(volUid, new Date()), /row-level security/, "members can't trash");
+assert.equal((await setTrash(adminUid, new Date())).affectedRows, 1, "admins can");
+assert.deepEqual(await seen(volUid), { t: 0, m: 0 }, "hidden from members, messages too");
+assert.deepEqual(await seen(adminUid), { t: 1, m: 1 }, "admins still see it");
+assert.equal((await setTrash(volUid, null)).affectedRows, 0, "members can't restore");
+assert.equal((await asUser(volUid, () => db.query(`delete from threads where id = $1`, [trashable]))).affectedRows, 0, "or erase");
+await setTrash(adminUid, null);
+assert.deepEqual(await seen(volUid), { t: 1, m: 1 }, "restored for everyone");
+assert.equal((await asUser(volUid, () => db.query(`update threads set status = 'done' where id = $1`, [trashable]))).affectedRows, 1, "members still change status");
+
 test("migrations + RLS + auth hook", () => {}); // assertions above run at import; any failure fails this file
 
 // Agent tokens (0010): a member sees and revokes only their own; nobody creates them except the server.
