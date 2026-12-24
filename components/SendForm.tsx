@@ -11,7 +11,7 @@ export type FormState = {
   scan?: ScanResult;
   needs?: "confirm" | "admin" | "existing";
   confirmToken?: string; // ties "send anyway" to the exact text that was scanned
-  existing?: { threadId: string | null; subject: string; lastMessageAt: string }; // already emailed this person
+  existing?: { threadId: string | null; subject: string | null; lastMessageAt: string }; // already emailed this person
 };
 
 // Shared by reply and compose.

@@ -25,7 +25,7 @@ export type SendInput =
 // existing: a new conversation to someone the team has already emailed (see sendOutbound).
 type Fail = {
   ok: false; error: string; scan?: ScanResult; needs?: "confirm" | "admin" | "existing"; confirmToken?: string; sent?: boolean;
-  existing?: { threadId: string | null; subject: string; lastMessageAt: string };
+  existing?: { threadId: string | null; subject: string | null; lastMessageAt: string }; // null: a thread the sender can't see
 };
 // Why an email is waiting for an admin: the member's approval setting, an agent's first email, or a scan flag.
 export type QueueReason = "approval" | "agent_first" | "flagged";
@@ -57,7 +57,8 @@ type Draft = {
 // Sends one email as the signed-in member and records it, or queues it if an admin has to approve
 // their emails. `db` is the member's own client, so RLS applies to every read and write.
 // Every email is scanned first (lib/scan.ts); `confirmToken` is the sender's "send anyway" for the text they saw.
-// `from` (admins, new conversations only): send from another member's address (their alias) or the shared one ("").
+// `from` (new conversations only): the alias to send from. A group the sender is in; admins also any group, another
+// member's address, or the shared one ("").
 export async function sendOutbound(
   db: SupabaseClient,
   me: Member,
@@ -78,7 +79,7 @@ export async function sendOutbound(
   if (opts.agent) {
     const reason: QueueReason | null =
       scan.verdict !== "ok" ? "flagged" : me.role !== "admin" && me.needs_approval ? "approval" : !opts.agent.trusted ? "agent_first" : null;
-    if (reason) return queue(me, d, scan, reason, opts.agent.tokenId);
+    if (reason) return queue(me, d, scan, reason, as.alias, opts.agent.tokenId);
     return deliver(d, { ...as, sentBy: me.id, approvedBy: null, scan, overrideBy: null });
   }
   const token = contentToken(d.subject, d.body);
@@ -93,20 +94,27 @@ export async function sendOutbound(
     return { ok: false, error, scan, needs: decision.needs, confirmToken: token };
   }
 
-  if (me.role !== "admin" && me.needs_approval) return queue(me, d, scan, "approval");
+  if (me.role !== "admin" && me.needs_approval) return queue(me, d, scan, "approval", as.alias);
   return deliver(d, { ...as, sentBy: me.id, approvedBy: null, scan, overrideBy: decision.override ? me.id : null });
 }
 
-// Whose address and name a new email goes out under. Normally the sender's own; an admin may pick another member's
-// address (it then carries that member's name and signature, and they own the thread) or the shared one.
-async function sendAs(me: Member, input: SendInput, from: string | undefined): Promise<Pick<Who, "alias" | "senderName" | "owner"> | { error: string }> {
+// Whose address and name a new email goes out under. Normally the sender's own, or a group's they're in (they still
+// sign it and own the thread). An admin may also pick any group, another member's address (it then carries that
+// member's name and signature, and they own the thread) or the shared one.
+async function sendAs(
+  me: Pick<Member, "id" | "email" | "name" | "role" | "alias">, input: Pick<SendInput, "kind">, from: string | undefined,
+): Promise<Pick<Who, "alias" | "senderName" | "owner"> | { error: string }> {
   const own = { alias: me.alias, senderName: me.name || me.email, owner: me.id };
   if (from === undefined || from === (me.alias ?? "")) return own;
-  if (me.role !== "admin") return { error: "Only admins can send from another address." };
   if (input.kind !== "new") return { error: "A reply always goes out from its conversation's address." };
+  if (from) {
+    const { data: g } = await supabaseAdmin().from("labels").select("alias, label_access(member_id)").eq("alias", from).maybeSingle();
+    if (g && (me.role === "admin" || g.label_access.some((a) => a.member_id === me.id))) return { ...own, alias: g.alias };
+  }
+  if (me.role !== "admin") return { error: "You can only send from your own address or a group you're in." };
   if (from === "") return { ...own, alias: null };
   const { data: m } = await supabaseAdmin().from("members").select("id, name, email, alias").eq("alias", from).eq("active", true).maybeSingle();
-  if (!m) return { error: `No current member has the address ${from}@${mailDomain()}.` };
+  if (!m) return { error: `No group or current member has the address ${from}@${mailDomain()}.` };
   return { alias: m.alias, senderName: m.name || m.email, owner: m.id };
 }
 
@@ -125,13 +133,13 @@ async function alreadyContacted(email: string, db: SupabaseClient): Promise<Fail
       return {
         ok: false, needs: "existing",
         error: `The team has already emailed ${email}. Reply in that conversation instead of starting a new one.`,
-        existing: { threadId: visible ? t.id : null, subject: t.subject, lastMessageAt: t.last_message_at },
+        existing: { threadId: visible ? t.id : null, subject: visible ? t.subject : null, lastMessageAt: t.last_message_at },
       };
     }
   }
   const { data: q } = await admin.from("outbox").select("subject, created_at").eq("to_addr", email).is("thread_id", null).limit(1).maybeSingle();
   return q
-    ? { ok: false, needs: "existing", error: `An email to ${email} is already waiting for approval.`, existing: { threadId: null, subject: q.subject, lastMessageAt: q.created_at } }
+    ? { ok: false, needs: "existing", error: `An email to ${email} is already waiting for approval.`, existing: { threadId: null, subject: null, lastMessageAt: q.created_at } }
     : null;
 }
 
@@ -152,7 +160,7 @@ export async function approveQueued(db: SupabaseClient, admin: Member, outboxId:
       .update({ status: "sending", claimed_at: claimedAt, error: null })
       .eq("id", outboxId)
       .or(`status.eq.pending,and(status.eq.sending,claimed_at.lt."${stale}")`)
-      .select("id, author_id, thread_id, to_addr, also_to, cc_addrs, bcc_addrs, org_name, subject, body, scan, token_id, author:members!outbox_author_id_fkey(name, email, alias, active)")
+      .select("id, author_id, thread_id, to_addr, also_to, cc_addrs, bcc_addrs, org_name, subject, body, scan, token_id, from_alias, author:members!outbox_author_id_fkey(id, name, email, role, alias, active)")
       .maybeSingle(),
   );
   if (!q) return; // already sent, being sent, withdrawn or sent back
@@ -163,12 +171,16 @@ export async function approveQueued(db: SupabaseClient, admin: Member, outboxId:
     await db.from("outbox").update(sent ? { error } : { status: "pending", claimed_at: null, error }).eq("id", q.id).eq("claimed_at", claimedAt);
   };
 
-  const author = q.author as unknown as { name: string | null; email: string; alias: string | null; active: boolean };
+  const author = q.author as unknown as Member & { active: boolean };
   if (!author.active) return release("The author's access was removed. Send it back instead.");
   if (q.thread_id) {
     const { data: canSee } = await db.rpc("member_can_see", { t: q.thread_id, m: q.author_id });
     if (!canSee) return release("The author can no longer see this thread. Send it back instead.");
   }
+
+  // Checked again now: the group may be gone, or the author no longer in it.
+  const as = await sendAs(author, { kind: q.thread_id ? "reply" : "new" }, q.from_alias ?? undefined);
+  if ("error" in as) return release(`${q.from_alias}@${mailDomain()}: the author can't send from this address any more. Send it back instead.`);
 
   // Checked again now: the contact (or anyone copied) may have opted out since it was written.
   const extra: Recipients = { to: q.also_to, cc: q.cc_addrs, bcc: q.bcc_addrs };
@@ -185,7 +197,7 @@ export async function approveQueued(db: SupabaseClient, admin: Member, outboxId:
   const res = p.ok
     ? await deliver(
         p.draft,
-        { sentBy: q.author_id, senderName: author.name || author.email, alias: author.alias, owner: q.author_id, approvedBy: admin.id, scan, overrideBy: scan.verdict === "ok" ? null : q.author_id },
+        { ...as, sentBy: q.author_id, approvedBy: admin.id, scan, overrideBy: scan.verdict === "ok" ? null : q.author_id },
         q.id,
       )
     : p;
@@ -254,7 +266,7 @@ async function prepare(db: SupabaseClient, input: SendInput): Promise<{ ok: true
 
 // The service-role client writes the draft: members can't insert into outbox themselves
 // (0005_send_approval.sql), so the scan stored with a draft is always the one this server ran.
-async function queue(me: Member, d: Draft, scan: ScanResult, reason: QueueReason, tokenId?: string): Promise<SendResult> {
+async function queue(me: Member, d: Draft, scan: ScanResult, reason: QueueReason, alias: string | null, tokenId?: string): Promise<SendResult> {
   const { error } = await supabaseAdmin().from("outbox").insert({
     author_id: me.id,
     thread_id: d.threadId,
@@ -267,6 +279,7 @@ async function queue(me: Member, d: Draft, scan: ScanResult, reason: QueueReason
     body: d.body,
     scan,
     token_id: tokenId ?? null,
+    from_alias: alias === me.alias ? null : alias,
   });
   if (error) return { ok: false, error: "Couldn't save it for approval. Try again." };
   notifyLater(() => notifyApprovers({ author: me.name || me.email, to: d.contact.email, subject: d.subject }));
@@ -292,9 +305,12 @@ async function deliver(d: Draft, who: Who, outboxId?: string): Promise<SendResul
     body: d.body, senderName: who.senderName, mailingAddress: process.env.ORG_MAILING_ADDRESS, assetBase: process.env.APP_URL!,
   });
 
+  // From a group's address, the From name is the group's; the signature is still the person's.
+  const { data: group } = await supabaseAdmin().from("labels").select("name").eq("alias", fromAddr.split("@")[0]).maybeSingle();
+
   const { data: sent, error: sendErr } = await resend.emails.send(
     {
-      from: fromHeader(fromAddr, who.senderName, fromAddr === outreachAddress()),
+      from: fromHeader(fromAddr, group?.name ?? who.senderName, fromAddr === outreachAddress()),
       to: [d.contact.email, ...d.extra.to],
       ...(d.extra.cc.length ? { cc: d.extra.cc } : {}),
       ...(d.extra.bcc.length ? { bcc: d.extra.bcc } : {}),

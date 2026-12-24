@@ -29,26 +29,36 @@ const angle = (id: string) => (id.startsWith("<") ? id : `<${id}>`);
 // A retry after the message is saved counts as a duplicate, so everything else (the opt-out above all)
 // must already be stored by then.
 export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachAddr: string): Promise<IngestResult> {
-  // Kept: mail to the outreach address or to a member's address (members who left included, so late replies
-  // aren't lost). Anything else on the domain, notify@ above all, is dropped so replies to notifications can't loop.
+  // Kept: mail to the outreach address, a group's address, or a member's (members who left included, so late
+  // replies aren't lost). Anything else on the domain, notify@ above all, is dropped so replies to notifications can't loop.
   const recipients = [...email.to, ...(email.cc ?? []), ...email.received_for].map(bare);
   const outreach = bare(outreachAddr); // OUTREACH_FROM may carry a display name
   const domain = outreach.split("@")[1];
   const locals = [...new Set(recipients.filter((r) => r.endsWith(`@${domain}`)).map((r) => r.split("@")[0]))]
     .filter((l) => !RESERVED.includes(l));
   let owner: { id: string; active: boolean; alias: string } | null = null;
+  // A group (a label with an address, 0015_group_addresses.sql) wins over a member copied on the same email, and
+  // the first group over later ones: a thread has one address.
+  let group: string | null = null;
   if (locals.length) {
+    const { data: groups, error: gErr } = await db.from("labels").select("alias").in("alias", locals);
+    if (gErr) throw gErr;
+    group = locals.find((l) => groups.some((g) => g.alias === l)) ?? null;
+  }
+  if (locals.length && !group) {
     const { data, error } = await db.from("members").select("id, active, alias").in("alias", locals).limit(1).maybeSingle();
     if (error) throw error;
     owner = data;
   }
+  const alias = group ?? owner?.alias;
+  const mailbox = alias ? `${alias}@${domain}` : null;
   let oldAddress = false; // an address an admin has since renamed: threads that started on it still get replies
-  if (!owner && locals.length && !recipients.includes(outreach)) {
+  if (!mailbox && locals.length && !recipients.includes(outreach)) {
     const { data, error } = await db.from("threads").select("id").in("mailbox", locals.map((l) => `${l}@${domain}`)).limit(1).maybeSingle();
     if (error) throw error;
     oldAddress = !!data;
   }
-  if (!owner && !oldAddress && !recipients.includes(outreach)) return { skipped: "not_for_outreach" };
+  if (!mailbox && !oldAddress && !recipients.includes(outreach)) return { skipped: "not_for_outreach" };
 
   const { data: seen } = await db.from("messages").select("id").eq("resend_email_id", email.id).maybeSingle();
   if (seen) return { skipped: "duplicate" };
@@ -71,7 +81,7 @@ export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachA
     refs.length
       ? db.from("messages").select("thread_id, message_id_header").in("message_id_header", refs)
       : Promise.resolve({ data: [] as { thread_id: string; message_id_header: string }[], error: null }),
-    db.from("threads").select("id, subject").eq("contact_id", contact.id).neq("status", "done"),
+    db.from("threads").select("id, subject, mailbox").eq("contact_id", contact.id).neq("status", "done"),
   ]);
   if (rErr || oErr) throw rErr ?? oErr; // guessing wrong here would split the conversation
 
@@ -79,14 +89,15 @@ export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachA
     { refs, subject: email.subject },
     {
       threadByMessageId: new Map((refRows ?? []).map((r) => [r.message_id_header, r.thread_id])),
-      openThreadsForContact: open ?? [],
+      // A group's mail only joins the group's own threads by subject, so it can't end up where others see it.
+      openThreadsForContact: (open ?? []).filter((t) => !group || t.mailbox === mailbox),
     },
   );
   const newThread = !threadId;
   if (!threadId) {
     const { data, error } = await db
       .from("threads")
-      .insert({ contact_id: contact.id, subject: email.subject, last_message_at: now, mailbox: owner ? `${owner.alias}@${domain}` : null })
+      .insert({ contact_id: contact.id, subject: email.subject, last_message_at: now, mailbox })
       .select("id")
       .single();
     if (error) throw error;
