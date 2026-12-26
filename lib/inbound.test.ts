@@ -185,3 +185,17 @@ test("a reply copied to an admin address never lands in the shared conversation 
   assert.equal(shared.inserted[0].row.admin_only, true);
   assert.equal(((await toRoot(rootDb(["james"], null, null, "james@x.org"), over)) as { threadId: string }).threadId, "ref1", "its own conversation");
 });
+
+test("a follow-up sent only to the shared address leaves the admin conversation it answers", async () => {
+  const db = rootDb(["james"], null, "sam@mail.x.org", "james@x.org"); // open1: the shared conversation, same subject
+  const mail = { to: ["outreach@mail.x.org"], headers: { "In-Reply-To": "<r@x>" } };
+  assert.equal(((await toRoot(db, mail)) as { threadId: string }).threadId, "open1");
+});
+
+test("a reply to two admins stays in the conversation it answers, whichever admin is found first", async () => {
+  for (const mailbox of ["james@x.org", "arun@x.org"]) {
+    const db = rootDb(["james", "arun"], null, null, mailbox);
+    const mail = { to: ["james@x.org", "arun@x.org"], headers: { "In-Reply-To": "<r@x>" } };
+    assert.equal(((await toRoot(db, mail)) as { threadId: string }).threadId, "ref1", mailbox);
+  }
+});

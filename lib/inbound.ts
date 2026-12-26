@@ -112,15 +112,17 @@ export async function ingest(db: SupabaseClient, email: ReceivedEmail, outreachA
   ]);
   if (rErr || oErr) throw rErr ?? oErr; // guessing wrong here would split the conversation
 
-  // Group and admin mail stays where only they see it, and other mail stays out of there. The exception is a reply that
+  // Group mail stays where only the group sees it, and other mail stays out of there. The exception is a reply that
   // was also sent to the address of the conversation it answers (a group cc'd on it): that conversation keeps it.
-  // Admin mail has no exception: it never joins a conversation others can see.
+  // Admin mail only joins admin-only conversations, and other mail never does, whatever it replies to.
+  const isAdminMailbox = (m: string | null) => !!root && !!m?.endsWith(`@${root}`);
   const replyFits = (threadMailbox: string | null) =>
-    threadMailbox === mailbox || (!adminMailbox && (!group || recipients.includes(threadMailbox ?? outreach)));
+    isAdminMailbox(threadMailbox) === !!adminMailbox &&
+    (!(group || adminMailbox) || threadMailbox === mailbox || recipients.includes(threadMailbox ?? outreach));
   const subjectFits = (threadMailbox: string | null) =>
     group || adminMailbox
       ? threadMailbox === mailbox
-      : !threadMailbox || !(groupMailboxes.includes(threadMailbox) || (!!root && threadMailbox.endsWith(`@${root}`)));
+      : !isAdminMailbox(threadMailbox) && (!threadMailbox || !groupMailboxes.includes(threadMailbox));
 
   let threadId = chooseThread(
     { refs, subject: email.subject },
