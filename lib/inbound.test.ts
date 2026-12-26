@@ -111,3 +111,69 @@ test("mail from our own domain is dropped, so a notification can't come back in 
   }
   await assert.rejects(ingest(reachedDb, { ...email, from: "ana@sub.x.org.evil.com", to: ["outreach@x.org"] }, "outreach@x.org"), /db reached/);
 });
+
+// Admin addresses on the root domain. `admins`: aliases that belong to an active admin. `old`: a root address with threads.
+const rootDb = (admins: string[], old: string | null = null, openMailbox: string | null = null) => {
+  const inserted: { table: string; row: Record<string, unknown> }[] = [];
+  const updated: { table: string; row: Record<string, unknown> }[] = [];
+  const from = (table: string) => {
+    let one: unknown = null;
+    let wanted: string[] = [];
+    const eqs: Record<string, unknown> = {};
+    const q: Record<string, unknown> = {};
+    for (const m of ["select", "neq", "not", "limit", "upsert"]) q[m] = () => q;
+    q.eq = (c: string, v: unknown) => { eqs[c] = v; return q; };
+    q.in = (_c: string, v: string[]) => { wanted = v; return q; };
+    q.update = (row: Record<string, unknown>) => { updated.push({ table, row }); return q; };
+    q.insert = (row: Record<string, unknown>) => { inserted.push({ table, row }); one = { id: `new-${table}` }; return q; };
+    q.maybeSingle = async () => {
+      if (table === "members") {
+        const alias = eqs.role === "admin" && eqs.active === true ? wanted.find((w) => admins.includes(w)) : undefined;
+        return { data: alias ? { id: "a1", active: true, alias } : null, error: null };
+      }
+      if (table === "threads") return { data: old && wanted.includes(old) ? { mailbox: old } : null, error: null };
+      return { data: null, error: null };
+    };
+    q.single = async () => ({ data: one ?? { id: "c1", stage: "new" }, error: null });
+    q.then = (ok: (v: unknown) => unknown) =>
+      ok({ data: table === "threads" && openMailbox ? [{ id: "open1", subject: "Hi", mailbox: openMailbox, deleted_at: null }] : [], error: null });
+    return q;
+  };
+  return { inserted, updated, from };
+};
+const toRoot = (db: unknown, over: object = {}) =>
+  ingest(db as never, { ...email, to: ["james@x.org"], received_for: [], subject: "Hi", ...over }, "outreach@mail.x.org");
+
+test("an admin's root-domain address makes an admin-only thread that's theirs, and always notifies", async () => {
+  const db = rootDb(["james"]);
+  const res = await toRoot(db, { headers: { "Auto-Submitted": "auto-generated" } });
+  assert.deepEqual(res, { threadId: "new-threads", messageId: "new-messages", newThread: true, autoReply: false });
+  const row = db.inserted.find((i) => i.table === "threads")!.row;
+  assert.equal(row.mailbox, "james@x.org");
+  assert.equal(row.admin_only, true);
+  assert.equal(db.updated.find((u) => u.table === "contacts")!.row.stage, undefined, "a service isn't a lead");
+});
+
+test("nobody else has a root-domain address: members, unknown and reserved names are dropped", async () => {
+  for (const to of ["sam@x.org", "notify@x.org", "outreach@x.org"]) {
+    assert.deepEqual(await toRoot(rootDb(["james"]), { to: [to] }), { skipped: "not_for_outreach" }, to);
+  }
+});
+
+test("a former admin's root-domain address keeps receiving, still admin-only", async () => {
+  const db = rootDb([], "arun@x.org");
+  await toRoot(db, { to: ["arun@x.org"] });
+  assert.deepEqual([db.inserted[0].row.mailbox, db.inserted[0].row.admin_only], ["arun@x.org", true]);
+});
+
+test("admin mail and shared mail with the same subject never share a thread", async () => {
+  const thread = async (open: string, to: string[]) => {
+    const db = rootDb(["james"], null, open);
+    const { threadId } = (await toRoot(db, { to })) as { threadId: string };
+    return [threadId, db.inserted.find((i) => i.table === "threads")?.row.admin_only];
+  };
+  assert.deepEqual(await thread("james@mail.x.org", ["james@x.org"]), ["new-threads", true]);
+  assert.deepEqual(await thread("james@x.org", ["outreach@mail.x.org"]), ["new-threads", false]);
+  assert.deepEqual(await thread("james@x.org", ["james@x.org"]), ["open1", undefined], "its own thread");
+  assert.deepEqual(await thread("arun@mail.x.org", ["outreach@mail.x.org", "james@x.org"]), ["new-threads", true], "on both: admin-only");
+});

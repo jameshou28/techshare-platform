@@ -94,6 +94,7 @@ The email must be lowercase. Sign in with that address (email link), and invite 
 2. **Sending:** add the DNS records Resend shows (DKIM `TXT`, plus SPF `TXT` and `MX` on `send.MAIL_DOMAIN`) at your DNS provider. Wait for **Verified**.
 3. **Receiving:** on the same domain, turn on **Receiving** and add the `MX` record Resend shows for `MAIL_DOMAIN`. Mail to anything `@MAIL_DOMAIN` now goes to Resend.
    - Only mail to `OUTREACH_FROM`, a member's address or a group's address becomes threads. Everything else, including replies to `notify@`, is acknowledged and dropped.
+   - **Optional, admin addresses on the root domain** (`james@yourname.com` when `MAIL_DOMAIN` is `mail.yourname.com`), for signing up to services that want a domain email: add the root domain in Resend too, publish its DNS records, and turn on **Receiving**. Skip this if the root domain already has `MX` records, because it would take over that mail. Only active admins get one, with the same name as their `mail.` address, and only admins see its conversations.
 4. **Optional:** add a DMARC record for `MAIL_DOMAIN` (`_dmarc.MAIL_DOMAIN TXT "v=DMARC1; p=none;"`) to help deliverability.
 5. **API Keys → Create API key → permission "Full access"** → `RESEND_API_KEY`.
    - It has to be full access. The app reads received emails and attachments, which a "Sending access" key can't do.

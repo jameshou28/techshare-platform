@@ -241,6 +241,14 @@ await setTrash(adminUid, null);
 assert.deepEqual(await seen(volUid), { t: 1, m: 1 }, "restored for everyone");
 assert.equal((await asUser(volUid, () => db.query(`update threads set status = 'done' where id = $1`, [trashable]))).affectedRows, 1, "members still change status");
 
+// Admin addresses (0018): only admins see the thread and its messages, and nobody can switch that off.
+const codes = await id(`insert into threads (contact_id, mailbox, admin_only) values ($1, 'james@x.org', true) returning id`, [contact]);
+await db.query(`insert into messages (thread_id, direction, from_addr) values ($1, 'in', 'a@b.c')`, [codes]);
+const seesCodes = (uid) => asUser(uid, () => one(`select (select count(*) from threads where id = $1)::int t, (select count(*) from messages where thread_id = $1)::int m`, [codes]));
+assert.deepEqual(await seesCodes(volUid), { t: 0, m: 0 }, "hidden from members");
+assert.deepEqual(await seesCodes(adminUid), { t: 1, m: 1 }, "admins see it");
+await assert.rejects(asUser(volUid, () => db.query(`update threads set admin_only = false where id = $1`, [codes])), /permission denied/);
+
 test("migrations + RLS + auth hook", () => {}); // assertions above run at import; any failure fails this file
 
 // Agent tokens (0010): a member sees and revokes only their own; nobody creates them except the server.

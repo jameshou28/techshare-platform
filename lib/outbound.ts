@@ -9,7 +9,7 @@ import { check, supabaseAdmin } from "./supabase/server.ts";
 import { DUPLICATE } from "./enums.ts";
 import { tokenHash } from "./notify-rules.ts";
 import { bareAddress } from "./threading.ts";
-import { mailDomain } from "./alias.ts";
+import { isOurs, mailDomain } from "./alias.ts";
 export { mailDomain };
 
 // OUTREACH_FROM may be "outreach@…" or "Name <outreach@…>"; the display name is set here.
@@ -256,7 +256,7 @@ async function prepare(db: SupabaseClient, input: SendInput): Promise<{ ok: true
   const extra: Recipients = { to: notContact(input.extra?.to), cc: notContact(input.extra?.cc), bcc: notContact(input.extra?.bcc) };
   const copied = [...extra.to, ...extra.cc, ...extra.bcc];
   // Our own addresses only lead back to this app, and mail from ourselves is dropped there (lib/inbound.ts).
-  const ours = [contact.email, ...copied].find((a) => a.endsWith(`@${mailDomain()}`));
+  const ours = [contact.email, ...copied].find((a) => isOurs(a));
   if (ours) return { ok: false, error: `${ours} is a TechShare address, so it can't be emailed from here. To bring in a teammate, assign them to the conversation instead.` };
   if (copied.length + 1 > MAX_RECIPIENTS) return { ok: false, error: `That's more than ${MAX_RECIPIENTS} recipients.` };
   if (copied.length) {
