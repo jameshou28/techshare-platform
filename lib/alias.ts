@@ -18,3 +18,11 @@ export function aliasFromName(name: string): string | null {
 // addresses). "" when unset: preview builds prerender pages without it.
 export const cleanDomain = (raw: string | undefined) => (raw ?? "").trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/\/.*$/, "");
 export const mailDomain = () => cleanDomain(process.env.MAIL_DOMAIN);
+
+// The domain above a "mail." one: techshareproject.org for mail.techshareproject.org. Only admins get mail there
+// (lib/inbound.ts). Null when the mail domain has no "mail." in front.
+export const rootDomain = (domain: string) => (domain.startsWith("mail.") ? domain.slice(5) : null);
+
+// An address that only leads back to this app.
+export const isOurs = (addr: string, domain = mailDomain()) =>
+  [domain, rootDomain(domain)].some((d) => !!d && addr.endsWith(`@${d}`));

@@ -1,4 +1,5 @@
 // Pure helpers for building outbound mail. No I/O, so node --test runs them directly.
+import { isOurs } from "./alias.ts";
 import { bareAddress, isMessageId } from "./threading.ts";
 
 export function replySubject(subject: string): string {
@@ -107,5 +108,5 @@ export function parseRecipients(fields: { to: string; cc?: string; bcc?: string 
 export function replyAllCc(last: { from_addr: string; to_addrs: string[]; cc_addrs: string[] } | undefined, contact: string, domain: string): string[] {
   if (!last) return [];
   const all = [last.from_addr, ...last.to_addrs, ...last.cc_addrs].map(bareAddress);
-  return [...new Set(all)].filter((a) => a && a !== contact && !a.endsWith(`@${domain}`));
+  return [...new Set(all)].filter((a) => a && a !== contact && !isOurs(a, domain));
 }

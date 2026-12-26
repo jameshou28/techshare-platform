@@ -62,7 +62,7 @@ test("recipient boxes: split, lowercase, each address once", () => {
 });
 
 test("reply all: everyone on the last email but the contact and us", () => {
-  const last = { from_addr: "Teacher <T@school.org>", to_addrs: ["james@mail.ts.org"], cc_addrs: ["boss@school.org", "principal@school.org"] };
+  const last = { from_addr: "Teacher <T@school.org>", to_addrs: ["james@mail.ts.org", "arun@ts.org"], cc_addrs: ["boss@school.org", "principal@school.org"] };
   assert.deepEqual(replyAllCc(last, "principal@school.org", "mail.ts.org"), ["t@school.org", "boss@school.org"]);
   assert.deepEqual(replyAllCc(undefined, "a@b.org", "mail.ts.org"), []);
 });
