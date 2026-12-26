@@ -120,13 +120,14 @@ async function sendAs(
 
 // Before a new conversation: has the team already emailed this address, or is an email to it waiting for approval?
 // Stops the same school getting cold-emailed twice. Looks at every thread, including ones a restricted label hides
-// from the sender (service role), but only links to one the sender can see.
+// from the sender (service role), but only links to one the sender can see. Not admin-only ones (0018): those are
+// services an admin signed up for, and a member shouldn't learn about them here.
 async function alreadyContacted(email: string, db: SupabaseClient): Promise<Fail | null> {
   const admin = supabaseAdmin();
   const { data: c } = await admin.from("contacts").select("id").eq("email", email).maybeSingle();
   if (c) {
     const { data: t } = await admin
-      .from("threads").select("id, subject, last_message_at").eq("contact_id", c.id)
+      .from("threads").select("id, subject, last_message_at").eq("contact_id", c.id).eq("admin_only", false)
       .order("last_message_at", { ascending: false }).limit(1).maybeSingle();
     if (t) {
       const { data: visible } = await db.from("threads").select("id").eq("id", t.id).maybeSingle();

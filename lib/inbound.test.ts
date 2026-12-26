@@ -113,7 +113,7 @@ test("mail from our own domain is dropped, so a notification can't come back in 
 });
 
 // Admin addresses on the root domain. `admins`: aliases that belong to an active admin. `old`: a root address with threads.
-const rootDb = (admins: string[], old: string | null = null, openMailbox: string | null = null) => {
+const rootDb = (admins: string[], old: string | null = null, openMailbox: string | null = null, refMailbox?: string | null) => {
   const inserted: { table: string; row: Record<string, unknown> }[] = [];
   const updated: { table: string; row: Record<string, unknown> }[] = [];
   const from = (table: string) => {
@@ -136,7 +136,7 @@ const rootDb = (admins: string[], old: string | null = null, openMailbox: string
     };
     q.single = async () => ({ data: one ?? { id: "c1", stage: "new" }, error: null });
     q.then = (ok: (v: unknown) => unknown) =>
-      ok({ data: table === "threads" && openMailbox ? [{ id: "open1", subject: "Hi", mailbox: openMailbox, deleted_at: null }] : [], error: null });
+      ok({ data: table === "threads" && openMailbox ? [{ id: "open1", subject: "Hi", mailbox: openMailbox, deleted_at: null }] : table === "messages" && refMailbox !== undefined ? [{ thread_id: "ref1", message_id_header: "<r@x>", threads: { mailbox: refMailbox } }] : [], error: null });
     return q;
   };
   return { inserted, updated, from };
@@ -176,4 +176,12 @@ test("admin mail and shared mail with the same subject never share a thread", as
   assert.deepEqual(await thread("james@x.org", ["outreach@mail.x.org"]), ["new-threads", false]);
   assert.deepEqual(await thread("james@x.org", ["james@x.org"]), ["open1", undefined], "its own thread");
   assert.deepEqual(await thread("arun@mail.x.org", ["outreach@mail.x.org", "james@x.org"]), ["new-threads", true], "on both: admin-only");
+});
+
+test("a reply copied to an admin address never lands in the shared conversation it answers", async () => {
+  const over = { to: ["outreach@mail.x.org", "james@x.org"], headers: { "In-Reply-To": "<r@x>" } };
+  const shared = rootDb(["james"], null, null, null);
+  assert.equal(((await toRoot(shared, over)) as { threadId: string }).threadId, "new-threads");
+  assert.equal(shared.inserted[0].row.admin_only, true);
+  assert.equal(((await toRoot(rootDb(["james"], null, null, "james@x.org"), over)) as { threadId: string }).threadId, "ref1", "its own conversation");
 });
